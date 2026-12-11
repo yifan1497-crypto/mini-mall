@@ -17,7 +17,7 @@ Mini Mall is a learning/portfolio e-commerce app for specialty coffee beans. The
 
 If the user's instruction contradicts a confirmed doc, point out the conflict and confirm before proceeding. If two confirmed docs conflict, stop and ask. Do not silently choose. Do not edit `docs/PRD.md`, `docs/ARCHITECTURE.md`, or `docs/TASKS.md` without explicit approval.
 
-**Current state:** S0-01, S0-02, and S0-03 are complete; S0-04 is next. `app/(store)/page.tsx` is the placeholder homepage. Prisma 7 + Neon `dev` branch are wired up; migrations are in `prisma/migrations/`. `docs/PROGRESS.md` is the running status ledger. Local Prisma CLI access requires Clash global mode with a proxy node that allows port 5432 (see the S0-03 entry).
+**Current state:** S0-01 through S0-04 are complete; S0-05 is next. Better Auth 1.7.30 is wired up in `lib/auth.ts` / `lib/auth-client.ts` with guards and a default-deny admin seed. `app/(store)/page.tsx` is still the placeholder homepage; no business route exists yet. Prisma 7 + Neon `dev` branch are wired up; migrations are in `prisma/migrations/`. `docs/PROGRESS.md` and `docs/BACKLOG.md` are the status and backlog ledgers. Local Prisma CLI access requires Clash global mode with a proxy node that allows port 5432 (see the S0-03 entry).
 
 ## 2. Task execution loop
 
@@ -29,7 +29,7 @@ If the user's instruction contradicts a confirmed doc, point out the conflict an
 
 2. **Plan**
    - S/M tasks: state a 3–6 line plan (files, approach, tests, risks), then proceed.
-   - L tasks or high-risk changes: present the plan and wait for confirmation. High-risk means DB schema/migrations, auth/session/permissions, order/inventory transactions, security headers/CSP, deployment/env/secrets, new dependencies, or destructive operations.
+   - L tasks or high-risk changes: present the plan and wait for confirmation. High-risk means DB schema/migrations, auth/session/permissions, order/inventory transactions, security headers/CSP, deployment/env/secrets, new dependencies, or destructive operations. If unsure, treat it as high-risk.
    - Read only what is needed; do not over-plan.
 
 3. **Implement**
@@ -40,6 +40,8 @@ If the user's instruction contradicts a confirmed doc, point out the conflict an
 
 4. **Verify**
    - Run the narrowest relevant check first, then the full gate: `npm run lint`, `npm run typecheck`, `npm run build`.
+   - Default (lightweight) review: inspect the diff, run the gate, add at least one relevant negative/boundary check, and confirm no secrets or ignored artifacts are staged.
+   - High-risk changes (see Plan) require an **independent review pass**: re-read the code and docs, re-run evidence from scratch, and do not reuse the implementation-time acceptance conclusions. Use the checklist in §5.
    - Run relevant tests (when they exist). For UI tasks, start the dev server and check the affected route at 360/768/1024. For auth/admin tasks, test both allowed and unauthorized paths.
    - Until S0-05 adds tests, state what cannot be automated yet; do not invent test commands.
 
@@ -74,7 +76,7 @@ Stop any dev server or background process you start before ending the task; do n
 
 **Testing status:** no test runner is configured yet. S0-05 will add Vitest (unit/integration) and Playwright (E2E). Do not assume `npm test` exists, and do not add a test runner ahead of S0-05.
 
-**Acceptance** = the task's section in `docs/TASKS.md` + its AC/AAC. Minimum evidence: lint, typecheck, build; relevant tests; manual checks for UI/auth/data. Do not claim completion without evidence. If checks cannot run, say why and what remains.
+**Acceptance** = the task's section in `docs/TASKS.md` + its AC/AAC. Minimum evidence: lint, typecheck, build; relevant tests; manual checks for UI/auth/data. Do not claim completion without evidence. If checks cannot run, say why and what remains. For high-risk tasks, happy-path checks are insufficient: include negative tests and state which security properties were verified; an open P0 means the task is not complete.
 
 **Task report format:**
 
@@ -83,6 +85,7 @@ Stop any dev server or background process you start before ending the task; do n
 - 状态：完成 / 部分完成 / 阻塞
 - 改动：<files/areas>
 - 验证：<commands + results; manual checks>
+- 安全审查：<仅高风险任务：负向测试、配置/凭据检查、残余风险>
 - 验收：AC-xx ✅ / ❌ / 未覆盖
 - 已知问题/风险：<none or list>
 - 教学要点：<see §8>
@@ -91,7 +94,7 @@ Stop any dev server or background process you start before ending the task; do n
 
 ## 4. Architecture guardrails
 
-Current code is only the scaffold: Next.js **16.4.6** App Router, React **19.3.0**, TypeScript **5.9.3** (strict), Tailwind **4.3.3**. There is no database, auth, or business route yet. Full details are in `docs/ARCHITECTURE.md`; keep these invariants:
+Current code: Next.js **16.4.6** App Router, React **19.3.0**, TypeScript **5.9.3** (strict), Tailwind **4.3.3**. The auth foundation exists (Better Auth 1.7.30, S0-04); business routes do not yet exist. Full details are in `docs/ARCHITECTURE.md`; keep these invariants:
 
 - App Router only. Server Components by default; add `'use client'` only for state, events, effects, or browser APIs.
 - Writes use Server Actions. No REST/GraphQL/tRPC layer.
@@ -99,7 +102,7 @@ Current code is only the scaffold: Next.js **16.4.6** App Router, React **19.3.0
 - No `middleware.ts` / `proxy.ts` auth layer. Guards live in layouts, pages, and actions.
 - Next 16 request APIs are async: `await cookies()`, `await headers()`, `await searchParams`.
 - Money is integer cents; never use floats. Orders store product snapshots; `idempotencyKey` is unique; stock uses conditional `stock >= quantity` updates; order + stock + cart + daily counter run in one transaction.
-- Planned stack: Better Auth (`role` is a string, `input: false`, `nextCookies()` last), Prisma 7 (pin `@7`; npm `latest` is Prisma 8 RC; pooled `DATABASE_URL`, direct `DATABASE_URL_UNPOOLED`), shadcn/ui with **Radix** (`-b radix`), Tailwind 4 CSS-first.
+- Stack: Better Auth 1.7.30 (`role` is a string, `input: false`, `nextCookies()` last; reject placeholder/short `BETTER_AUTH_SECRET`; seed admin is default-deny), Prisma 7 (pin `@7`; npm `latest` is Prisma 8 RC; pooled `DATABASE_URL`, direct `DATABASE_URL_UNPOOLED`), shadcn/ui with **Radix** (`-b radix`), Tailwind 4 CSS-first.
 - Deployment target: Vercel Hobby + Neon Free. Vercel Hobby is non-commercial only.
 - Do not add Redux/Zustand, React Query/SWR, tRPC, GraphQL, microservices, Docker, Redis, queues, real payment, email/SMS, a CMS, or a second UI/CSS framework.
 
@@ -115,6 +118,15 @@ Current code is only the scaffold: Next.js **16.4.6** App Router, React **19.3.0
 
 If a command is blocked or a permission is denied, stop and ask the user — do not work around the boundary.
 
+**High-risk review checklist** (auth/session/permissions, secrets/env, DB, orders/inventory, deployment):
+
+- **Credentials:** a public example placeholder is never a valid secret, regardless of length or entropy. Verify provenance, `.env.local` mode `600`, and absence from Git history. Rotation must update env + DB hash and invalidate old sessions.
+- **Bootstrap/seed:** default deny. Never auto-promote an existing account; verify an existing ADMIN's credential or fail; clean sessions created by seeding.
+- **Authorization:** exercise anonymous / USER / ADMIN paths and every write path; role fields use `input: false`; block endpoints outside MVP scope on the server, not only in the UI.
+- **Input:** validate and trim on the server at the auth/action boundary; test min/max/overlong/malformed input, not just the happy path.
+- **Database:** confirm the target is dev/test, state the exact rows/tables to change, never delete unrelated data; prefer the test branch.
+- **Evidence:** record commands, results, and residual risk; a green build alone is not a security review.
+
 ## 6. Tooling and known clarifications
 
 - Use **npm** (`package-lock.json`). Node **>=22.12**; `.nvmrc` says `22` (local validation used Node 26.13.1).
@@ -123,8 +135,9 @@ If a command is blocked or a permission is denied, stop and ask the user — do 
 - `AGENTS.md` is auto-generated by `next dev`. It warns that Next.js 16.4 differs from older training data; consult `node_modules/next/dist/docs/` before writing Next.js-specific code. Do not delete it; `next dev` recreates it.
 - Prisma 7 is pinned for S0-03; do not install `prisma@latest` (currently Prisma 8 RC).
 - `docs/TASKS.md` suggests a task branch per task. Repository policy takes precedence: do not create branches, commit, or push unless the user explicitly asks. When asked, run checks first and never commit secrets.
-- `docs/TASKS.md` references `docs/BACKLOG.md`; create it on first use. Record new ideas there; do not implement them without approval.
-- `docs/PROGRESS.md` does not exist yet. On the next task, create it and backfill S0-01. Do not track status by editing `docs/TASKS.md`.
+- `docs/BACKLOG.md` exists. Record out-of-scope work there; do not implement it without approval.
+- `docs/PROGRESS.md` exists. Check it at intake; append after every task. Do not track status by editing `docs/TASKS.md`.
+- Local Node is **26.13.1** while `.nvmrc` says `22` and `@types/node` is 22. This known drift must be resolved in S0-05; do not assume the declared and actual versions match.
 
 ## 7. Progress log
 
@@ -134,6 +147,7 @@ Append a new entry to `docs/PROGRESS.md` after every task. Never rewrite history
 ## YYYY-MM-DD · <task ID> · <完成 / 部分完成 / 阻塞>
 - 改动：<files/areas>
 - 验证：<commands + results; manual checks>
+- 安全审查：<仅高风险任务：负向测试、配置/凭据检查、残余风险>
 - 验收：<AC ✅/❌; what remains>
 - 决策/风险：<none or list>
 - 下一步：<task ID, not started>
@@ -154,4 +168,4 @@ At the end of a milestone, give a deeper recap: how the pieces connect, common p
 
 ## 9. Current task order
 
-Follow `docs/TASKS.md` in order: S0 → M1 → M2 → M3 → M4 → M5. Do not jump ahead. Each milestone must end in a runnable, demonstrable state. The next task after S0-01 is **S0-02**.
+Follow `docs/TASKS.md` in order: S0 → M1 → M2 → M3 → M4 → M5. Do not jump ahead. Each milestone must end in a runnable, demonstrable state. The next task is **S0-05**.
