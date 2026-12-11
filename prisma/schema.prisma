@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Better Auth 基础表（S0-04 接入）。
+// 字段与 Better Auth 1.x Prisma 适配器保持一致；role 为 additionalFields。
+model User {
+  id            String   @id
+  name          String
+  email         String   @unique
+  emailVerified Boolean
+  image         String?
+  role          String   @default("USER")
+  createdAt     DateTime
+  updatedAt     DateTime
+
+  sessions  Session[]
+  accounts  Account[]
+  cartItems CartItem[]
+  orders    Order[]
+  auditLogs AuditLog[] @relation("AdminAuditLogs")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime
+  updatedAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime
+  updatedAt             DateTime
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String    @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime?
+  updatedAt  DateTime?
+
+  @@index([identifier])
+}
+
+// 商品目录
+model Product {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  name        String
+  origin      String
+  process     ProcessMethod
+  roast       RoastLevel
+  flavorTags  String[]
+  weightGrams Int           @default(200)
+  priceCents  Int
+  stock       Int
+  description String
+  imageUrl    String
+  isActive    Boolean       @default(true)
+  isFeatured  Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@index([isActive, roast])
+  @@index([isActive, origin])
+  @@index([isActive, priceCents])
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  quantity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([userId])
+}
+
+// 订单保存商品快照；商品删除受 OrderItem 外键 Restrict 保护。
+model Order {
+  id             String      @id @default(cuid())
+  orderNo        String      @unique
+  userId         String
+  status         OrderStatus @default(PENDING_SHIPMENT)
+  recipientName  String
+  recipientPhone String
+  address        String
+  subtotalCents  Int
+  shippingCents  Int         @default(0)
+  taxCents       Int         @default(0)
+  totalCents     Int
+  paymentMethod  String      @default("MOCK")
+  idempotencyKey String      @unique
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  user  User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items OrderItem[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model OrderItem {
+  id             String @id @default(cuid())
+  orderId        String
+  productId      String
+  productName    String
+  productSpec    String
+  unitPriceCents Int
+  imageUrl       String
+  quantity       Int
+  lineTotalCents Int
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+// 订单号计数器：date 为 YYYYMMDD，每个日期一行，原子递增。
+model DailyOrderCounter {
+  date         String   @id
+  lastSequence Int      @default(0)
+  updatedAt    DateTime @updatedAt
+}
+
+// P1 审计日志：不记录完整地址/手机号。
+model AuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  action     String
+  targetType String
+  targetId   String
+  summary    String
+  createdAt  DateTime @default(now())
+
+  admin User @relation("AdminAuditLogs", fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+}
+
+enum RoastLevel {
+  LIGHT
+  MEDIUM
+  DARK
+}
+
+enum ProcessMethod {
+  WASHED
+  NATURAL
+  HONEY
+}
+
+enum OrderStatus {
+  PENDING_SHIPMENT
+  SHIPPED
+  COMPLETED
+  CANCELLED
+}
