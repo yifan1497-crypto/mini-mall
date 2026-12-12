@@ -114,3 +114,112 @@
 - 验证：`npm run lint` ✅、`npm run typecheck` ✅、`npm run build` ✅；提交前泄露扫描确认新 secret/密码未出现在其他工作区文件或 Git 历史；`.env.local` 权限 600 且未被跟踪；最终库 1 个 ADMIN、0 个 Session；无临时文件或后台进程。
 - 决策/风险：创建 S0-04 本地 Git 检查点；不推送远程；S0-05 未开始。
 - 下一步：S0-05（未开始）。
+
+## 2026-12-11 · S0-05 · 部分完成（本地底座完成；待 test 分支与远程 CI）
+
+- 改动：
+  - 测试依赖：`vitest@5.1.2`、`@playwright/test@1.66.0`（Chromium 已安装）；`package.json` 增加 `test`、`test:watch`、`test:integration`、`test:e2e`、`test:e2e:install`、`db:migrate:test`、`db:seed:test`。
+  - 配置：[vitest.config.mts](vitest.config.mts)（unit）、[vitest.integration.config.mts](vitest.integration.config.mts)（integration，串行）、[playwright.config.ts](playwright.config.ts)（自动启动 dev server）、[prisma.config.test.ts](prisma.config.test.ts)（只读 `.env.test.local`）。
+  - 安全规则可测试化：[lib/auth-validation.ts](lib/auth-validation.ts) 抽出 secret 校验、`update-user` 拒绝、注册字段校验与 before-hook 决策；[lib/seed-admin.ts](lib/seed-admin.ts) 抽出种子凭据校验与默认拒绝决策；[lib/auth.ts](lib/auth.ts)、[prisma/seed.ts](prisma/seed.ts) 改为调用这些纯函数。
+  - 测试：[tests/unit/](tests/unit/) 4 个文件 34 个用例；[tests/integration/auth.test.ts](tests/integration/auth.test.ts) 真实注册安全规则；[tests/e2e/home.spec.ts](tests/e2e/home.spec.ts) 首页 360/768/1024 冒烟。
+  - 测试库守卫：[tests/support/test-db.ts](tests/support/test-db.ts) 拒绝缺失、生产环境、占位符、非 PostgreSQL、与开发库同主机（归一化 `-pooler`）；setup 对 pooled/unpooled 两条连接串都做守卫并强制覆盖 `DATABASE_URL`。
+  - CI：[.github/workflows/ci.yml](.github/workflows/ci.yml) 在 Node 22 + npm 11.20 下运行 lint、typecheck、unit、build；不运行需要真实数据库的集成测试，不推送远程。
+  - 门禁：`package.json` `allowScripts` 显式 deny `@prisma/engines`、`esbuild`、`prisma`；CI 显式 `prisma generate`。
+  - 文档：README 增加环境、测试数据库、CI 与脚本说明；`.gitignore` 忽略 Playwright 产物；BACKLOG 更新 S0-05 条目。
+- 验证：
+  - Node **22.24.0**（`.nvmrc` 对应版本）下：`npm test` 4 files / 34 tests ✅；`npm run lint` ✅；`npm run typecheck` ✅；`npm run build` ✅；`npm run test:e2e` 4 passed ✅（360/768/1024 无横向滚动、导航 href）。
+  - npm 11.20 全新安装：`npx npm@11.20.0 ci` ✅；项目 `postinstall` 的 `prisma generate` 成功，被 deny 的第三方脚本未破坏构建/测试。
+  - 负向证据：未配置 `.env.test.local` 时 `npm run test:integration` 在数据库连接前因缺少 `TEST_DATABASE_URL` 失败关闭；`db:migrate:test`、`db:seed:test` 同样失败关闭；seed 占位符密码被拒绝且不触库。
+  - 独立审查（只读代理）无 P0；修复了“集成 setup 未校验 unpooled 连接串”的 P1，`npm test` 显式绑定 unit 配置；其余端点面/种子原子性/测试库分支识别记入 BACKLOG。
+  - **未运行**：真实数据库集成测试（`.env.test.local` 未配置）；GitHub Actions（仓库无远程，未推送）。
+- 安全审查：测试库守卫对 pooled/unpooled 均执行；拒绝生产 `NODE_ENV`、占位符、非 PostgreSQL 与开发库同主机；集成 setup 强制覆盖 `DATABASE_URL`；新文件无真实凭据（仅测试占位符与 CI 专用假密钥）；`.env*` 仍被忽略，仅 `.env.example` 入库；`allowScripts` 最小权限 deny，npm 11.20 全新安装验证通过。
+- 验收：Vitest 样例 ✅、Playwright 样例 ✅、测试库守卫 ✅、npm scripts ✅；CI workflow 已就绪但未在 GitHub 运行（无远程）；集成测试待 test 分支配置。S0-05 尚不能标记完整完成。
+- 决策/风险：
+  - 本地 shell 默认仍是 Node 26；需 `nvm use 22`（Node 22 自带 npm 10.9，不识别 `allowScripts`；本地如需强制策略需升级 npm，CI 已固定 11.20）。
+  - 测试库守卫只能对比开发库主机；无法从连接串识别 Neon `main`/生产分支，必须人工从 `test` 分支复制。
+  - 端点面（change-password/change-email）、种子原子性与生产种子守卫按 BACKLOG 留到 M4；不阻塞本阶段。
+  - 未创建提交、未配置远程、未推送。
+- 下一步：S0-05 收尾（配置 `.env.test.local` → `db:migrate:test` → `test:integration`；GitHub 建仓后验证 CI）。M1 未开始。
+
+## 2026-12-12 · S0-05 安全复核 · 阻塞（测试库配置指向开发库）
+
+- 背景：用户报告测试库已配置，要求先复核测试库安全机制，确保只有经过确认的独立 test 分支能执行测试、迁移与种子，不能只靠排除开发库。
+- 复核发现（未输出任何凭据）：
+  - `.env.test.local` 存在、权限 `600`、未被 Git 跟踪，键名齐全。
+  - `TEST_DATABASE_URL` 与 `.env.local` 的 `DATABASE_URL` **精确同一主机**；`TEST_DATABASE_URL_UNPOOLED` 与开发库 unpooled **精确同一主机**；两者归一化 `-pooler` 后仍相同。
+  - 测试库名为 `neondb`，没有 `_test` 标识，且缺少 `TEST_DATABASE_CONFIRM`。
+  - 结论：当前文件复制的是开发库连接串，不是 Neon `test` 分支。未执行任何迁移、集成测试或种子。
+- 改动（正向守卫）：
+  - [tests/support/test-db.ts](tests/support/test-db.ts)：要求 `TEST_DATABASE_CONFIRM=test`、库名以 `_test` 结尾、pooled/unpooled 同库同分支；保留生产环境/占位符/非 PostgreSQL/开发库同主机检查；新增 `.env.test.local` 权限 600 检查与 `current_database()` 运行时复核。
+  - [tests/integration/setup.ts](tests/integration/setup.ts)、[tests/support/migrate-test.ts](tests/support/migrate-test.ts)、[tests/support/seed-test.ts](tests/support/seed-test.ts)、[prisma.config.test.ts](prisma.config.test.ts)：全部接入正向守卫；迁移/种子在执行前复核实际库名；直接使用测试 Prisma 配置也会被拦截。
+  - [tests/unit/test-db.test.ts](tests/unit/test-db.test.ts)：新增确认值、`_test` 后缀、同库同分支、权限 600 等负向测试。
+  - README/BACKLOG 同步新配置格式与阻塞状态。
+- 验证（Node 22.24.0）：
+  - `npm test` ✅ 4 files / 40 tests；`npm run lint` ✅；`npm run typecheck` ✅；`npm run build` ✅；`npm run test:e2e` ✅ 4 passed。
+  - 负向证据：当前不安全配置下，`npm run test:integration`、`npm run db:migrate:test`、`npx prisma migrate status --config prisma.config.test.ts` 三条路径均在连接数据库前以 `UnsafeTestDatabaseError` 失败关闭。
+  - **未执行**：测试库迁移、集成测试、种子（配置未指向 test 分支）。
+- 安全审查：正向确认替代“仅排除开发库”；三条执行路径统一守卫；未读取或输出连接串/密码；未对开发库执行任何写操作。
+- 验收：守卫代码与负向测试 ✅；真实迁移/集成/种子 ❌ 阻塞；CI 远程 ❌ 未推送。S0-05 仍为部分完成。
+- 决策/风险：需要用户在 Neon `test` 分支创建 `mini_mall_test` 数据库，填写该库的 pooled/unpooled 连接串，并设置 `TEST_DATABASE_CONFIRM=test`。在修正前不运行任何数据库写操作。未提交、未推送、M1 未开始。
+- 下一步：等待用户修正 `.env.test.local`，然后执行 `db:migrate:test`、`test:integration`、`db:seed:test` 并回归。
+
+## 2026-12-12 · S0-05 测试库守卫改用 Neon Branch ID · 阻塞（缺少两项确认）
+
+- 背景：用户修正 `.env.test.local` 后复核发现主机已与开发库不同（✅，独立分支），但库名仍为 `neondb`、缺少 `TEST_DATABASE_CONFIRM`，未满足上一版 `_test` 库名要求。
+- 复核发现：Neon 数据库内暴露 `current_setting('neon.branch_id')`（`br-...`）。这比“新建 `_test` 库”更直接：可以在运行时正向确认实际连接的分支 ID。
+- 改动：
+  - [tests/support/test-db.ts](tests/support/test-db.ts)：删除 `_test` 库名强制要求；改为要求 `TEST_DATABASE_BRANCH_ID=br-...`，并在运行时查询 `current_setting('neon.branch_id')` 与配置比对。保留 `TEST_DATABASE_CONFIRM=test`、pooled/unpooled 同库同分支、开发库主机排除、文件权限 600、`current_database()` 复核。
+  - [tests/integration/setup.ts](tests/integration/setup.ts)、[tests/support/migrate-test.ts](tests/support/migrate-test.ts)、[tests/support/seed-test.ts](tests/support/seed-test.ts)、[prisma.config.test.ts](prisma.config.test.ts)：传入并校验 Branch ID。
+  - [tests/unit/test-db.test.ts](tests/unit/test-db.test.ts)：更新正向/负向用例；README、BACKLOG、CLAUDE.md 同步为 Branch ID 方案。
+- 验证（Node 22.24.0）：`npm test` ✅ 4 files / 40 tests；`npm run lint` ✅；`npm run typecheck` ✅。当前配置缺少 `TEST_DATABASE_CONFIRM` 与 `TEST_DATABASE_BRANCH_ID`，`npm run test:integration` 仍在连接前失败关闭 ✅。
+- 安全审查：分支 ID 校验是正向、运行时绑定，不依赖排除开发库；连接串/密码未输出；未执行任何数据库写操作。
+- 验收：守卫代码与单测 ✅；真实迁移/集成/种子 ❌ 阻塞；CI 远程 ❌ 未推送。
+- 决策/风险：不需要新建数据库；用户只需在 `.env.test.local` 增加 `TEST_DATABASE_CONFIRM="test"` 与 `TEST_DATABASE_BRANCH_ID="br-..."`（从 Neon `test` 分支页面复制）。在补齐前不连接测试库。
+- 下一步：等待用户补齐两项配置，然后执行迁移、集成测试、种子与回归。
+
+## 2026-12-12 · S0-05 测试库与集成验收 · 完成（远程 CI 未验证）
+
+- 配置复核（未输出连接串/密码）：
+  - `.env.test.local` 权限 600、未被 Git 跟踪；包含 `TEST_DATABASE_CONFIRM=test` 与 `TEST_DATABASE_BRANCH_ID`。
+  - 测试库主机与开发库不同；pooled/unpooled 指向同一库、同一分支。
+  - 只读连接复核：两条连接串的 `current_database()` 均为 `neondb`，`current_setting('neon.branch_id')` 均与配置的 test 分支 ID 一致。
+- 执行：
+  - `npm run db:migrate:test` ✅ 在确认的 test 分支应用 `20261211134858_init` 与 `20261211135026_user_email_lower_unique` 两个迁移；`prisma migrate status --config prisma.config.test.ts` 返回 “Database schema is up to date!”。
+  - `npm run test:integration` ✅ 6 项通过（伪造 role 被忽略、密码 7/65、昵称 1/21、邮箱 255、大小写重复邮箱）。测试结束后测试库 `User` / `Session` 计数均为 0，无残留测试账号。
+  - `npm run db:seed:test` ✅ 创建 1 个 ADMIN；复跑输出“已存在且凭据匹配”，保持幂等。复核：1 个 ADMIN、0 个 Session、1 条 credential 密码记录，种子邮箱匹配。
+- 回归（Node 22.24.0）：
+  - `npm test` ✅ 4 files / 40 tests
+  - `npm run lint` ✅
+  - `npm run typecheck` ✅
+  - `npm run build` ✅
+  - `npm run test:e2e` ✅ 4 passed（360/768/1024 + 导航）
+  - 种子后复跑 `npm run test:integration` ✅ 6 passed；最终测试库：1 个 ADMIN、0 个 Session、0 个残留测试账号。
+  - 负向证据保留：配置不安全时集成/迁移/种子/直接 Prisma 配置均在连接前失败关闭。
+- 安全审查：测试/迁移/种子只作用于经 Branch ID 正向确认的 test 分支；`current_database()` 与 `neon.branch_id` 双重运行时校验；开发库未被写入；未读取或输出密码。
+- 验收：S0-05 交付物 — Vitest 单元/集成 ✅、Playwright 样例 ✅、测试库守卫 ✅、npm scripts ✅、GitHub Actions workflow 文件 ✅。唯一未验证项：GitHub Actions 远程运行（按用户要求不推送，无远程仓库）。
+- 决策/风险：
+  - 按用户要求未推送 GitHub、未开始 M1；远程 CI 绿未获得证据，S0-05 标记为“完成（远程 CI 未验证）”。
+  - `npm audit` 仍为 3 个 high（Prisma CLI 间接依赖 `effect`），按原计划留到 M4-04。
+  - 端点面、种子原子性等 M4 残余项见 BACKLOG。
+- 下一步：推送后验证 CI（需用户明确授权）；否则 S0-05 本地/测试库验收到此为止。M1 未开始。
+
+## 2026-12-12 · S0-05 提交前审查与本地检查点 · 完成
+
+- 审查范围：敏感配置、测试数据、生成文件、依赖风险、CI 工作流安全。
+- 敏感配置：
+  - `.env.local`、`.env.test.local` 均被 Git 忽略且从未进入历史；`.env.test.local` 权限 600。
+  - 对 68 个提交候选文件做真实 env 值扫描：0 命中。候选文件中仅存在 `.env.example` 占位符、CI 假地址、测试用 `test:secret` 假连接串。
+  - 未发现私钥标记。
+- 测试数据：集成测试使用 `s0-test-*@example.com` 合成账号并在结束时清理；最终测试库 1 ADMIN / 0 Session / 0 残留；仓库无测试库导出或真实个人信息。
+- 生成文件：`lib/generated/`、`.next/`、`node_modules/`、`test-results/`、`tsconfig.tsbuildinfo` 均被忽略，未进入提交。
+- 依赖风险：
+  - `npm audit` 仍为 3 个 high，全部来自 `effect@3.20.0 <- @prisma/config <- prisma`（Prisma CLI 配置解析路径）；`npm explain` 确认是 dev/构建期依赖，修复需降级 Prisma 6。按 BACKLOG 留到 M4-04，不使用 `--force`。
+  - 锁文件 896 个包全部解析自 `registry.npmjs.org`；新增 Vitest/Playwright 无额外公告。
+  - `allowScripts` 显式 deny 三个第三方安装脚本；npm 11.20 全新安装验证通过。
+- CI 工作流安全：
+  - `permissions: contents: read`；无 secrets；仅 CI 假 DB/假密钥；`timeout-minutes: 15`。
+  - `actions/checkout`、`actions/setup-node` 固定到提交 SHA；checkout 设置 `persist-credentials: false`。
+  - npm 固定 11.20；`npm ci` 使用锁文件；`npm run db:generate` 使用本地 Prisma，避免 npx 网络回退。
+- 回归证据：40 单元测试、6 集成测试、4 E2E、lint、typecheck、build 全部通过；测试库迁移状态 up to date。
+- 决策：创建 S0-05 本地 Git 检查点；不推送远程；不开始 M1。
+- 下一步：按指引用 GitHub 私有仓库并验证远程 CI（推送需用户明确授权）。

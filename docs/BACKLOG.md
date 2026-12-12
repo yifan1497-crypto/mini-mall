@@ -3,13 +3,25 @@
 > 来自 2026-12-11 S0-04 独立代码与安全复审。按后续任务归档；未完成前不要当作已解决。
 > 任务定义见 `docs/TASKS.md`，进度见 `docs/PROGRESS.md`。
 
-## S0-05 测试与 CI 底座
+## S0-05 测试与 CI 底座（2026-12-11 已处理）
 
-- [ ] **权限守卫负向测试**：为 `getSession`、`requireUser`、`requireAdmin` 增加 Vitest 测试（mock `next/headers`）或临时受保护路由集成测试，覆盖匿名、USER、ADMIN 三态，并验证 Server Action 内重新鉴权。
-- [ ] **测试数据库守卫**：引入独立 `test` 分支连接串与启动守卫，拒绝在 `main`/生产库上运行测试；当前 `.env.local` 未配置独立测试库。
-- [ ] **Node 版本统一**：本地实际 Node 26.13.1，但 `.nvmrc` 为 22、`@types/node` 为 22。CI 与本地二选一：统一到 22，或同步升级 `.nvmrc`、`@types/node` 与 engines；不要混用。
-- [ ] **安装脚本门禁**：npm 11.20 提示 `prisma`、`@prisma/engines`、`esbuild` 的安装脚本未加入 `allowScripts`。需要在 CI 显式执行 `prisma generate`，验证 `npm ci` 全新安装，并由项目负责人决定 approve/deny 策略。
-- [ ] **认证种子与 hook 的自动化测试**：把本次手工验证固化为 Vitest 测试，避免后续回归。
+- [x] **权限守卫负向测试**：`tests/unit/auth-guards.test.ts` 覆盖匿名、USER、ADMIN 三态，断言 `/login`、`/` 重定向与管理员放行。Server Action 尚未实现，M2 接入时仍需在 action 内重新鉴权并补测试。
+- [x] **测试数据库守卫（正向确认）**：`tests/support/test-db.ts` 要求显式 `TEST_DATABASE_CONFIRM=test` 与 `TEST_DATABASE_BRANCH_ID=br-...`，pooled/unpooled 必须指向同一库与同一 Neon 主机；同时拒绝缺失连接串、`NODE_ENV=production`、示例占位符、非 PostgreSQL、与开发库相同主机（归一化 `-pooler`），并要求 `.env.test.local` 权限 600。集成 setup、迁移/种子脚本以及 `prisma.config.test.ts` 都复用守卫；执行前用 `current_database()` 与 `current_setting('neon.branch_id')` 复核实际库名和分支 ID。
+  - [x] **2026-12-12 已完成配置并验证**：`.env.test.local` 增加 `TEST_DATABASE_CONFIRM` 与 test 分支 Branch ID，权限 600；pooled/unpooled 实际连接的分支 ID 与配置一致。`db:migrate:test` 成功应用 2 个迁移；`test:integration` 6 项通过且账号清理为 0；`db:seed:test` 创建 1 个 ADMIN、0 个 Session，复跑保持幂等。
+  - 残余风险：Neon 分支名不由连接串携带；正向标识依赖 `TEST_DATABASE_BRANCH_ID` 与运行时 `neon.branch_id` 的一致性。换测试库时必须同步更新 Branch ID。
+- [x] **Node 版本统一**：Node 22.24.0 下通过 lint、typecheck、单元测试、build、E2E；`.nvmrc`、`@types/node`、`engines` 均为 22。本地 shell 需 `nvm use 22`。
+- [x] **安装脚本门禁**：`package.json` 显式 deny `@prisma/engines`、`esbuild`、`prisma`；CI 固定 npm 11.20 并显式执行 `prisma generate`；npm 11.20 全新安装 + 构建通过。
+  - 残余风险：Node 22 自带 npm 10.9 不识别 `allowScripts`，本地若未升级 npm，依赖安装脚本仍会执行；CI 已强制执行该策略。
+- [x] **认证种子与 hook 自动化测试**：`tests/unit/auth-validation.test.ts`、`tests/unit/seed-admin.test.ts` 覆盖占位符、长度边界、默认拒绝与提权路径；`tests/integration/auth.test.ts` 覆盖真实注册规则（待测试库配置后运行）。
+
+### S0-05 独立审查残余（2026-12-11）
+
+- 独立审查无 P0。以下不阻塞 S0-05，但需在后续任务处理：
+  - **P1 端点面**：`/change-password`、`/change-email` 等 Better Auth 默认端点仍开放；MVP 只明确了“资料编辑”不做，端点面盘点按原计划在 M4-04 处理。
+  - **P2 种子原子性**：创建管理员后，角色更新与会话清理是两次独立写入；极端崩溃可能留下未使用的 Session。当前种子进程会丢弃令牌，风险低；M4-06 部署前复核。
+  - **P2 种子环境守卫**：开发 seed 没有生产库守卫（测试 seed 有）；生产种子按 M4-06 流程人工执行，不提前加限制。
+  - **P2 测试库识别**：守卫以 `neon.branch_id` 作为正向标识，但连接串本身不含分支名；仍需人工从 `test` 分支复制 Branch ID。
+  - **P2 已登录 403 集成测试**：`/update-user` 的 hook 决策已有单元测试；带会话的 HTTP 403 测试待 M2 受保护路由就绪后补。
 
 ## M2-01 注册/登录/登出
 
@@ -51,6 +63,7 @@
 ## 其他 / 后续整理
 
 - [ ] 种子脚本并发：两个 seed 同时运行时，后一个会因唯一冲突失败（失败关闭，不会提权）；如需并发运行，增加重试与明确提示。
+- [ ] GitHub Actions 已固定到提交 SHA（checkout / setup-node）；后续升级需手动更新 SHA，或引入 Dependabot 自动更新。
 - [ ] `shadcn`、`cn` 被 shadcn CLI 写入运行时依赖，属依赖整理项，非安全问题。
 - [ ] `docs/TASKS.md` 末尾多余空行；该文档属确认文档，修改需单独批准。
 - [ ] `next-env.d.ts` 被 `.gitignore` 忽略；Next 官方通常建议入库，当前会重建，无功能影响，评估是否调整。

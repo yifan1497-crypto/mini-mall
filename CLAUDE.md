@@ -17,7 +17,7 @@ Mini Mall is a learning/portfolio e-commerce app for specialty coffee beans. The
 
 If the user's instruction contradicts a confirmed doc, point out the conflict and confirm before proceeding. If two confirmed docs conflict, stop and ask. Do not silently choose. Do not edit `docs/PRD.md`, `docs/ARCHITECTURE.md`, or `docs/TASKS.md` without explicit approval.
 
-**Current state:** S0-01 through S0-04 are complete; S0-05 is next. Better Auth 1.7.30 is wired up in `lib/auth.ts` / `lib/auth-client.ts` with guards and a default-deny admin seed. `app/(store)/page.tsx` is still the placeholder homepage; no business route exists yet. Prisma 7 + Neon `dev` branch are wired up; migrations are in `prisma/migrations/`. `docs/PROGRESS.md` and `docs/BACKLOG.md` are the status and backlog ledgers. Local Prisma CLI access requires Clash global mode with a proxy node that allows port 5432 (see the S0-03 entry).
+**Current state:** S0-01 through S0-04 are complete. S0-05 is implemented and verified locally and against the guarded Neon `test` branch: 40 unit tests, 6 integration tests, 2 migrations, idempotent seed, build, and 4 Playwright E2E tests pass. The test-DB guard requires `TEST_DATABASE_CONFIRM=test` and `TEST_DATABASE_BRANCH_ID=br-...`, then verifies `current_database()` and `current_setting('neon.branch_id')` before any DB operation. The only unverified S0-05 item is remote GitHub Actions (no remote/push yet; user has not authorized pushing). Better Auth 1.7.30 is wired up in `lib/auth.ts` / `lib/auth-client.ts` with guards and a default-deny admin seed. `app/(store)/page.tsx` is still the placeholder homepage; no business route exists yet. Prisma 7 + Neon `dev` branch are wired up; migrations are in `prisma/migrations/`. `docs/PROGRESS.md` and `docs/BACKLOG.md` are the status and backlog ledgers. Local Prisma CLI access requires Clash global mode with a proxy node that allows port 5432 (see the S0-03 entry).
 
 ## 2. Task execution loop
 
@@ -43,7 +43,7 @@ If the user's instruction contradicts a confirmed doc, point out the conflict an
    - Default (lightweight) review: inspect the diff, run the gate, add at least one relevant negative/boundary check, and confirm no secrets or ignored artifacts are staged.
    - High-risk changes (see Plan) require an **independent review pass**: re-read the code and docs, re-run evidence from scratch, and do not reuse the implementation-time acceptance conclusions. Use the checklist in §5.
    - Run relevant tests (when they exist). For UI tasks, start the dev server and check the affected route at 360/768/1024. For auth/admin tasks, test both allowed and unauthorized paths.
-   - Until S0-05 adds tests, state what cannot be automated yet; do not invent test commands.
+   - S0-05 added Vitest/Playwright: use `npm test`, `npm run test:integration`, `npm run test:e2e`. Integration tests require `.env.test.local` pointing at the guarded Neon `test` branch; never point them at dev/prod.
 
 5. **Fix**
    - Diagnose before editing; fix the root cause; rerun the failing check and the broader gate.
@@ -74,7 +74,7 @@ npm run typecheck    # next typegen && tsc --noEmit
 
 Stop any dev server or background process you start before ending the task; do not leave it running.
 
-**Testing status:** no test runner is configured yet. S0-05 will add Vitest (unit/integration) and Playwright (E2E). Do not assume `npm test` exists, and do not add a test runner ahead of S0-05.
+**Testing status:** S0-05 configured Vitest (unit + guarded integration) and Playwright (E2E). `npm test` runs unit tests only; `npm run test:integration` requires `.env.test.local` with `TEST_DATABASE_CONFIRM=test`, `TEST_DATABASE_BRANCH_ID=br-...` for the Neon `test` branch, and matching pooled/unpooled URLs; `npm run test:e2e` uses Chromium. The guard also verifies `current_database()`, `current_setting('neon.branch_id')`, and file mode 600. Integration tests must never run against dev/prod.
 
 **Acceptance** = the task's section in `docs/TASKS.md` + its AC/AAC. Minimum evidence: lint, typecheck, build; relevant tests; manual checks for UI/auth/data. Do not claim completion without evidence. If checks cannot run, say why and what remains. For high-risk tasks, happy-path checks are insufficient: include negative tests and state which security properties were verified; an open P0 means the task is not complete.
 
@@ -137,7 +137,7 @@ If a command is blocked or a permission is denied, stop and ask the user — do 
 - `docs/TASKS.md` suggests a task branch per task. Repository policy takes precedence: do not create branches, commit, or push unless the user explicitly asks. When asked, run checks first and never commit secrets.
 - `docs/BACKLOG.md` exists. Record out-of-scope work there; do not implement it without approval.
 - `docs/PROGRESS.md` exists. Check it at intake; append after every task. Do not track status by editing `docs/TASKS.md`.
-- Local Node is **26.13.1** while `.nvmrc` says `22` and `@types/node` is 22. This known drift must be resolved in S0-05; do not assume the declared and actual versions match.
+- Local shell defaults to Node **26.13.1**, while `.nvmrc`, `engines`, and `@types/node` are **22**. S0-05 validated all gates on Node 22.24.0; run `nvm use 22`. Node 22 bundles npm 10.9, which ignores `allowScripts`; CI pins npm 11.20 to enforce the dependency install-script policy.
 
 ## 7. Progress log
 
@@ -168,4 +168,4 @@ At the end of a milestone, give a deeper recap: how the pieces connect, common p
 
 ## 9. Current task order
 
-Follow `docs/TASKS.md` in order: S0 → M1 → M2 → M3 → M4 → M5. Do not jump ahead. Each milestone must end in a runnable, demonstrable state. The next task is **S0-05**.
+Follow `docs/TASKS.md` in order: S0 → M1 → M2 → M3 → M4 → M5. Do not jump ahead. Each milestone must end in a runnable, demonstrable state. S0-05 is locally accepted; only remote CI verification remains, which requires explicit user authorization to push. **M1 has not started.**

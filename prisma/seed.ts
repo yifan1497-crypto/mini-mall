@@ -6,8 +6,10 @@
  */
 import path from "node:path";
 import { verifyPassword } from "better-auth/crypto";
-
-const EXAMPLE_ADMIN_PASSWORD = "replace-with-a-strong-password";
+import {
+  decideSeedAction,
+  validateSeedCredentials,
+} from "../lib/seed-admin";
 
 // Prisma CLI 不会自动读取 .env.local；先加载本地文件，再回退到 .env。
 // 已存在的进程环境变量优先（CI / 部署平台注入）。
@@ -19,28 +21,11 @@ for (const file of [".env.local", ".env"]) {
   }
 }
 
-async function main() {
-  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
-  const password = process.env.SEED_ADMIN_PASSWORD;
-
-  if (!email || !password) {
-    throw new Error(
-      "缺少 SEED_ADMIN_EMAIL 或 SEED_ADMIN_PASSWORD，请在 .env.local 中配置。",
-    );
-  }
-
-  if (
-    password === EXAMPLE_ADMIN_PASSWORD ||
-    password.startsWith("replace-with-")
-  ) {
-    throw new Error(
-      "SEED_ADMIN_PASSWORD 仍为示例占位符，请生成随机密码后写入 .env.local。",
-    );
-  }
-
-  if (password.length < 8 || password.length > 64) {
-    throw new Error("SEED_ADMIN_PASSWORD 必须为 8~64 个字符。");
-  }
+export async function runSeed() {
+  const { email, password } = validateSeedCredentials(
+    process.env.SEED_ADMIN_EMAIL,
+    process.env.SEED_ADMIN_PASSWORD,
+  );
 
   // 动态导入：必须在加载环境变量之后执行，lib/db 初始化时读取 DATABASE_URL。
   const { prisma } = await import("@/lib/db");
@@ -56,37 +41,30 @@ async function main() {
       },
     });
 
-    if (existing) {
-      // 默认拒绝：已存在的普通账号绝不自动提权。
-      if (existing.role !== "ADMIN") {
-        throw new Error(
-          "种子邮箱已被非管理员账号占用；按默认拒绝原则不会自动提权。请人工处理。",
-        );
-      }
+    let passwordMatches = false;
 
+    if (existing) {
       const credentials = existing.accounts.filter(
         (account) =>
           account.providerId === "credential" && account.password !== null,
       );
       const passwordHash = credentials[0]?.password;
 
-      if (credentials.length !== 1 || !passwordHash) {
-        throw new Error(
-          "管理员账号的凭据记录异常（需要唯一的 credential 密码记录）；拒绝自动处理。",
-        );
+      if (credentials.length === 1 && passwordHash) {
+        passwordMatches = await verifyPassword({
+          hash: passwordHash,
+          password,
+        });
       }
+    }
 
-      const matches = await verifyPassword({
-        hash: passwordHash,
-        password,
-      });
+    const decision = decideSeedAction(existing, passwordMatches);
 
-      if (!matches) {
-        throw new Error(
-          "管理员账号已存在，但密码与 SEED_ADMIN_PASSWORD 不匹配；拒绝自动修改。请人工处理。",
-        );
-      }
+    if (decision.action === "reject") {
+      throw new Error(decision.reason);
+    }
 
+    if (decision.action === "noop") {
       console.log("管理员账号已存在且凭据匹配，无需修改。");
       return;
     }
@@ -123,7 +101,12 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+const isDirectRun =
+  Boolean(process.argv[1]) && path.basename(process.argv[1]) === "seed.ts";
+
+if (isDirectRun) {
+  runSeed().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

@@ -3,20 +3,12 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { prisma } from "@/lib/db";
+import {
+  decideAuthRequest,
+  resolveAuthSecret,
+} from "@/lib/auth-validation";
 
-const EXAMPLE_AUTH_SECRET = "replace-with-a-random-32-byte-secret";
-const secret = (process.env.BETTER_AUTH_SECRET ?? "").trim();
-
-if (
-  !secret ||
-  secret.length < 32 ||
-  secret === EXAMPLE_AUTH_SECRET ||
-  secret.startsWith("replace-with-")
-) {
-  throw new Error(
-    "BETTER_AUTH_SECRET 未配置、长度不足 32，或仍为示例占位符。请生成随机密钥后写入 .env.local。",
-  );
-}
+const secret = resolveAuthSecret(process.env.BETTER_AUTH_SECRET);
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 
@@ -50,44 +42,28 @@ export const auth = betterAuth({
   },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      // PRD §6.4：MVP 不做资料编辑，直接关闭 update-user 端点。
-      if (ctx.path === "/update-user" || ctx.path.startsWith("/update-user/")) {
-        throw new APIError("FORBIDDEN", { message: "MVP 不开放资料编辑。" });
+      const decision = decideAuthRequest(ctx.path, ctx.body);
+
+      if (decision.action === "forbidden") {
+        // PRD §6.4：MVP 不做资料编辑，直接关闭 update-user 端点。
+        throw new APIError("FORBIDDEN", { message: decision.message });
       }
 
-      if (ctx.path !== "/sign-up/email" || !ctx.body) {
-        return;
+      if (decision.action === "reject") {
+        throw new APIError("BAD_REQUEST", { message: decision.message });
       }
 
-      const body = ctx.body as { name?: unknown; email?: unknown };
+      if (decision.action === "replace-body") {
+        return {
+          context: {
+            ...ctx,
+            body: decision.body,
+          },
+        };
+      }
 
       // 类型异常交给 Better Auth 的 Zod 校验返回标准错误。
-      if (typeof body.name !== "string" || typeof body.email !== "string") {
-        return;
-      }
-
-      // PRD §6.4：昵称 2~20 字符；邮箱最长 254 字符；两者去除首尾空格。
-      const name = body.name.trim();
-      const email = body.email.trim().toLowerCase();
-
-      if (name.length < 2 || name.length > 20) {
-        throw new APIError("BAD_REQUEST", {
-          message: "昵称需为 2~20 个字符。",
-        });
-      }
-
-      if (email.length > 254) {
-        throw new APIError("BAD_REQUEST", {
-          message: "邮箱最长 254 个字符。",
-        });
-      }
-
-      return {
-        context: {
-          ...ctx,
-          body: { ...body, name, email },
-        },
-      };
+      return;
     }),
   },
   trustedOrigins: [baseURL],

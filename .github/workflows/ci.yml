@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # 构建阶段只实例化客户端，不连接数据库；这里使用不可达的占位地址。
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      # CI 专用占位密钥，不是生产密钥。
+      BETTER_AUTH_SECRET: ci-only-not-a-production-secret-0123456789abcdef
+      BETTER_AUTH_URL: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: Checkout
+        # actions/checkout v4，固定到提交 SHA，避免可移动标签带来的供应链风险。
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          # CI 只读代码，不把 GITHUB_TOKEN 持久化到 git 配置。
+          persist-credentials: false
+
+      - name: Setup Node
+        # actions/setup-node v4，固定到提交 SHA。
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # setup-node 不支持选择 npm 版本；显式安装支持 allowScripts 的 npm。
+      - name: Setup npm
+        run: npm install -g npm@11.20.0
+
+      - name: Install dependencies
+        run: npm ci
+
+      # 第三方安装脚本按 policy 被拒绝（见 package.json allowScripts），
+      # 因此显式生成 Prisma Client。
+      - name: Generate Prisma Client
+        # 使用本地 devDependency，不在 CI 中通过 npx 回退到网络下载。
+        run: npm run db:generate
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
