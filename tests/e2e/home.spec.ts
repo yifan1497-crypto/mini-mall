@@ -36,4 +36,36 @@ test.describe("首页冒烟", () => {
       "/login",
     );
   });
+
+  test("首页展示 3~4 款精选商品并可进入详情", async ({ page }) => {
+    await page.goto("/");
+
+    const featured = page.getByRole("region", { name: "精选咖啡豆" });
+    await expect(featured).toBeVisible();
+
+    const productLinks = featured.locator('a[href^="/products/"]');
+    const linkCount = await productLinks.count();
+    expect(linkCount).toBeGreaterThanOrEqual(3);
+    expect(linkCount).toBeLessThanOrEqual(4);
+
+    for (let index = 0; index < linkCount; index += 1) {
+      const link = productLinks.nth(index);
+      await expect(link).toHaveAttribute("href", /^\/products\/[a-z0-9-]+$/);
+      await expect(link).toBeVisible();
+    }
+
+    const cards = featured.getByRole("heading", { level: 3 });
+    await expect(cards).toHaveCount(linkCount);
+    await expect(featured.getByText(/^¥\d+\.\d{2}$/).first()).toBeVisible();
+  });
+
+  test("首页展示品牌故事与商品列表入口", async ({ page }) => {
+    await page.goto("/");
+
+    const story = page.getByRole("region", { name: /少量、精选/ });
+    await expect(story).toBeVisible();
+    await expect(
+      story.getByRole("link", { name: "开始挑选" }),
+    ).toHaveAttribute("href", "/products");
+  });
 });

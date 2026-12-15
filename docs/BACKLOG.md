@@ -12,7 +12,8 @@
 - [x] **Node 版本统一**：Node 22.24.0 下通过 lint、typecheck、单元测试、build、E2E；`.nvmrc`、`@types/node`、`engines` 均为 22。本地 shell 需 `nvm use 22`。
 - [x] **安装脚本门禁**：`package.json` 显式 deny `@prisma/engines`、`esbuild`、`prisma`；CI 固定 npm 11.20 并显式执行 `prisma generate`；npm 11.20 全新安装 + 构建通过。
   - 残余风险：Node 22 自带 npm 10.9 不识别 `allowScripts`，本地若未升级 npm，依赖安装脚本仍会执行；CI 已强制执行该策略。
-- [x] **认证种子与 hook 自动化测试**：`tests/unit/auth-validation.test.ts`、`tests/unit/seed-admin.test.ts` 覆盖占位符、长度边界、默认拒绝与提权路径；`tests/integration/auth.test.ts` 覆盖真实注册规则（待测试库配置后运行）。
+- [x] **认证种子与 hook 自动化测试**：`tests/unit/auth-validation.test.ts`、`tests/unit/seed-admin.test.ts` 覆盖占位符、长度边界、默认拒绝与提权路径；`tests/integration/auth.test.ts` 覆盖真实注册规则（已在 test 分支运行通过）。
+- [x] **远程 CI**：2026-12-14 推送 `main`（`3af2771`）后，GitHub Actions `CI` 全绿（lint、typecheck、unit、build）。
 
 ### S0-05 独立审查残余（2026-12-11）
 
@@ -67,3 +68,17 @@
 - [ ] `shadcn`、`cn` 被 shadcn CLI 写入运行时依赖，属依赖整理项，非安全问题。
 - [ ] `docs/TASKS.md` 末尾多余空行；该文档属确认文档，修改需单独批准。
 - [ ] `next-env.d.ts` 被 `.gitignore` 忽略；Next 官方通常建议入库，当前会重建，无功能影响，评估是否调整。
+- [ ] 引入 `zod` 作为直接依赖并统一表单/参数校验（架构文档提到 Zod；目前 `zod` 仅为传递依赖，M1-04 沿用 `lib/auth-validation.ts` 的手写纯函数校验）；新增依赖需用户批准，M2 表单或 M5 后台前评估。
+
+## M1 代码审查遗留（待后续验收处理）
+
+- [ ] `lib/filters.ts` 价格档位不连续：`<5900 / 5900~5999 / >=6000` 与标称（≤59 / 60~99 / ≥100）之间在 5901~5999 分存在空洞，需统一边界并补边界测试（e.g. ¥59.50）。
+- [ ] `prisma/seed.ts` upsert 的 `update` 覆盖 stock/price/description/isActive/isFeatured，重复 seed 会重置库存与上下架状态；需把可变字段移出 update 或提供显式重置路径。
+- [x] 筛选表单清空后非受控输入可能保留未提交的勾选/输入（`key` 未变化时），需显式 reset 或改受控。（M1-07 已通过 `ClearFiltersLink` 显式 `form.reset()` 修复并补 E2E）
+- [ ] 产区筛选依赖 `ORIGINS` 固定四项，后台新增其他产区后无法筛选；需动态派生选项或约束后台产区输入。
+- [ ] 首页精选按 `createdAt asc` 取前 4，新设为精选的商品可能永远无法展示；需调整排序/规则。
+- [ ] `q` 先 trim 再按 UTF-16 截断可能留下尾部空格或切断代理对；建议先截断再 trim 并按码点截断。
+- [ ] 商品列表未按 ARCHITECTURE §7.1 使用 Zod 与 Prisma `where` 组合（手写解析 + 内存过滤），需批准更新架构说明或引入依赖对齐。
+- [ ] 详情页占位说明用 `aria-describedby` 关联禁用按钮，键盘/读屏不可达；需改为可聚焦容器或可见关联文本。
+- [ ] E2E 依赖 dev 数据库精确数量（12 款、24 个数量选项等），需隔离到受守卫测试分支和/或改为结构性断言。
+- [ ] `lib/seed-products.ts` 哥伦比亚 娜玲珑 日晒描述错字“带到一点香草般的甜美尾韵”应改为“带出/带有”。

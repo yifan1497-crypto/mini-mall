@@ -223,3 +223,184 @@
 - 回归证据：40 单元测试、6 集成测试、4 E2E、lint、typecheck、build 全部通过；测试库迁移状态 up to date。
 - 决策：创建 S0-05 本地 Git 检查点；不推送远程；不开始 M1。
 - 下一步：按指引用 GitHub 私有仓库并验证远程 CI（推送需用户明确授权）。
+
+## 2026-12-14 · S0-05 远程 CI 验证 · 完成
+
+- 背景：用户创建私有 GitHub 仓库并完成首次推送；本地 `main` 与 `origin/main` 均指向 `3af2771`。
+- 验证：GitHub Actions `CI` 工作流 `checks` 任务全绿（checkout、Node 22、npm 11.20、`npm ci`、`prisma generate`、lint、typecheck、unit、build）。用户确认远程结果；本地 `git status -sb` 显示 `main...origin/main` 同步。
+- 安全审查：CI 无仓库 secrets、`permissions: contents: read`、actions 固定提交 SHA、checkout `persist-credentials: false`；未提交任何 `.env*` 或 Token。
+- 验收：S0-05 全部验收项通过 —— 本地 40 单元测试、6 集成测试、4 E2E、test 分支迁移/种子/守卫、远程 CI 全绿。
+- 决策/风险：当前网络直连 GitHub 被阻断且 SSH 经 Clash 节点在密钥交换阶段卡住，已改用 HTTPS + Clash 本地代理（7897）+ Fine-grained PAT 推送；Token 未写入仓库或文档。本地未提交本次文档状态更新。
+- 下一步：M1-01（未开始，等待用户指示）。
+
+## 2026-12-15 · M1-01 · 完成
+
+- 改动：
+  - 新增 [lib/seed-products.ts](lib/seed-products.ts)：12 款咖啡豆演示数据（4 个产区：埃塞俄比亚 4、哥伦比亚 3、云南 3、危地马拉 2；浅/中/深烘焙各 4；水洗 5、日晒 4、蜜处理 3；每款 2~3 个风味标签、200g、价格 39~168 元且三个价格档位各 4 款；1 款售罄、2 款低库存、4 款精选）。
+  - [prisma/seed.ts](prisma/seed.ts)：管理员 noop 分支不再提前返回；在管理员种子后按唯一 `slug` 幂等 upsert 12 款商品（管理员默认拒绝逻辑不变）。
+  - [public/images/products/](public/images/products/)：新增 12 张 800×800 WebP 统一风格主图（米白底、按产区配色、烘焙度/处理法标签、烘焙豆图案），单张 10.5~14.0 KB，总计约 172 KB。
+  - 新增 [tests/unit/seed-products.test.ts](tests/unit/seed-products.test.ts)：6 个用例校验数量、slug 唯一、产区/烘焙/处理法/价格档位覆盖、字段边界、售罄/低库存/精选、图片文件存在。
+  - README、CLAUDE.md 同步当前进度。
+- 验证（Node 22.24.0）：
+  - `npm test` ✅ 5 files / 46 tests（原 40 + 新增 6）。
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm run build` ✅。
+  - `npm run db:seed` 连续执行两次：均输出“管理员账号已存在且凭据匹配”与“商品种子完成：12 款已按 slug 幂等写入”；数据库复核 total=12、uniqueSlugs=12，管理员 1、Session 0。
+  - 数据库分布复核与数据定义一致：价格档位各 4，库存 0 商品 1 款（`colombia-narino-natural`），低库存 2 款，精选 4 款，全部 imageUrl 与 slug 对应。
+  - `npm run db:seed:test` ✅ 在守卫确认的 test 分支执行成功（管理员 noop，商品 12 款写入）。
+  - 本地 dev server 临时验证图片：两款图片返回 `200 image/webp`（14036 / 11720 字节），不存在的图片返回 `404`；验证后已停止服务。
+- 验收：种子可重复执行不产生重复商品 ✅；筛选数据覆盖完整（产区、烘焙度、处理法、价格三档）✅；12 张图片可加载 ✅。
+- 决策/风险：
+  - 未新增依赖、未改动 schema/迁移；管理员种子安全逻辑保持默认拒绝。
+  - Prisma Studio 需要直连 5432（受本机网络/Clash 限制，未启动）；改为用 Prisma 只读查询复核表数据。
+  - 商品图由本地脚本生成（未提交生成脚本）；图片尚未被页面引用，M1-02/M1-03 开始使用。
+- 下一步：M1-02（未开始）。
+
+## 2026-12-15 · M1-02 首页 · 部分完成（链接目标待 M1-03/M1-05）
+
+- 改动：
+  - 新增 [lib/money.ts](lib/money.ts)：`formatPriceCents` 将整数分格式化为 `¥xx.xx`（非负安全整数校验）。
+  - 新增 [lib/constants.ts](lib/constants.ts)：`RoastLevel` 与烘焙度中文标签映射。
+  - 新增 [components/store/featured-product-card.tsx](components/store/featured-product-card.tsx)：精选商品卡片（`next/image` 主图、名称、产区、烘焙度、风味、价格，整卡链接到 `/products/[slug]`）。
+  - 重写 [app/(store)/page.tsx](app/(store)/page.tsx)：服务端查询 `isActive && isFeatured` 的 4 款商品（按 `createdAt`/`slug` 排序）；品牌区保留主按钮“浏览咖啡豆” → `/products`；新增精选区（含空状态兜底）、品牌故事区与“查看全部商品/开始挑选”入口；`dynamic = "force-dynamic"` 避免构建期连接数据库。
+  - 新增 [tests/unit/money.test.ts](tests/unit/money.test.ts)（3 个用例）；扩展 [tests/e2e/home.spec.ts](tests/e2e/home.spec.ts)（精选卡片 3~4 款及详情链接格式、品牌故事与入口）。
+  - README、CLAUDE.md 同步当前进度。
+- 验证（Node 22.24.0）：
+  - `npm test` ✅ 6 files / 49 tests（原 46 + 新增 3）。
+  - `npm run lint` ✅、`npm run typecheck` ✅。
+  - `npm run build` ✅，路由输出 `/` 为 `ƒ`（动态渲染，构建阶段不访问数据库）。
+  - `npm run test:e2e` ✅ 6 passed：360/768/1024 无横向溢出、精选区 3~4 款卡片与 `/products/[slug]` 链接、价格 `¥xx.xx`、品牌故事入口。
+- 验收：
+  - AC-01 首页展示 ✅：品牌区、4 款精选商品（数据库 `isFeatured` 数据）、商品列表入口、品牌故事。
+  - AC-01 点击跳转 ⏳：链接指向正确的 `/products` 与 `/products/[slug]` 路由，但这两个页面分别属于 M1-03（商品列表）与 M1-05（商品详情），尚未实现，当前点击会 404；将在对应任务完成后复核。
+- 决策/风险：
+  - 未新增依赖、未改动 schema/迁移。
+  - 精选顺序暂按 `createdAt asc, slug asc`（种子写入顺序）；后续如需显式排序可在数据层演进时处理。
+  - `next/image` 提示首张精选图可作为 LCP 优化（`loading="eager"`），留到 M4-05 性能任务统一处理。
+- 下一步：M1-03（未开始）。
+
+## 2026-12-15 · M1-03 商品列表与卡片 · 完成（详情部分待 M1-05）
+
+- 改动：
+  - 新增 [lib/stock.ts](lib/stock.ts)：`getStockStatus` / `getStockLabel`（>5 有货、1~5 仅剩 N 件、0 售罄；非负整数校验）。
+  - 新增 [components/store/product-card.tsx](components/store/product-card.tsx)：统一商品卡片（`next/image` 主图与 alt、名称、产区、烘焙度、风味、价格、库存徽标，整卡链接到 `/products/[slug]`，支持标题层级）；删除原 `featured-product-card.tsx`。
+  - 新增 [app/(store)/products/page.tsx](app/(store)/products/page.tsx)：服务端查询 `isActive = true` 商品（默认按 `createdAt`/`slug` 排序），响应式网格、空状态、`force-dynamic`、页面标题元数据。
+  - [app/(store)/page.tsx](app/(store)/page.tsx)：精选区复用 `ProductCard`，查询补充 `stock`。
+  - 新增 [tests/unit/stock.test.ts](tests/unit/stock.test.ts)（4 个用例）；新增 [tests/e2e/products.spec.ts](tests/e2e/products.spec.ts)（6 个用例：三宽度 12 款无溢出、卡片字段完整、库存三态、首页入口跳转）。
+  - README、CLAUDE.md 同步当前进度。
+- 验证（Node 22.24.0）：
+  - `npm test` ✅ 7 files / 53 tests（原 49 + 新增 4）。
+  - `npm run lint` ✅、`npm run typecheck` ✅。
+  - `npm run build` ✅，`/` 与 `/products` 均为 `ƒ`（动态渲染，构建期不查库）。
+  - `npm run test:e2e` ✅ 12 passed：列表页 360/768/1024 无横向溢出、12 款商品卡片、售罄与低库存/有货文案、首页“浏览咖啡豆”跳转 `/products`。
+- 验收：
+  - AC-02 ✅：12 款演示商品均展示图、名称、产区、烘焙度、风味、价格和库存状态；售罄商品显示“售罄”。
+  - AC-05 库存展示部分 ✅：列表卡片按库存显示有货 / 仅剩 N 件 / 售罄；售罄卡片链接可进入详情（详情页与“售罄不可加购”属 M1-05，尚未实现，链接当前 404）。
+  - M1-02 遗留的 `/products` 入口已由本任务实现并可正常跳转；`/products/[slug]` 仍待 M1-05。
+- 决策/风险：
+  - 未新增依赖、未改动 schema/迁移；库存规则集中到 `lib/stock.ts` 以便后续购物车/结算复用。
+  - 空状态已实现但未用空数据库做 E2E（通过代码审查确认分支）。
+  - `next/image` 的 LCP 提示仍在，留到 M4-05 统一处理。
+- 下一步：M1-04（未开始）。
+
+## 2026-12-15 · M1-04 搜索与筛选 · 完成
+
+- 改动：
+  - [lib/constants.ts](lib/constants.ts)：新增 `ROAST_LEVELS`、`ORIGINS`（演示数据 4 个产区）。
+  - 新增 [lib/filters.ts](lib/filters.ts)：解析/归一化 URL 参数（`q` trim 并限 50 字符；`roast`/`origin` 多选去重并忽略未知值；`price` 单选非法值为空）；`hasActiveFilters`、`matchesKeyword`（名称/产区/风味，忽略大小写与首尾空格）、`matchesPriceRange`（≤59 元 / 60~99 元 / ≥100 元）、`filterProducts`（同组或、跨组与）。
+  - 新增 [components/store/product-filters.tsx](components/store/product-filters.tsx)：纯 GET 表单（关键词搜索框、烘焙度/产区多选、价格单选含“不限”、应用筛选、清除全部筛选），无客户端状态。
+  - [app/(store)/products/page.tsx](app/(store)/products/page.tsx)：读取 `await searchParams`，服务端过滤并展示结果数；无结果空状态含“清除全部筛选”；筛选条件变化时通过表单 `key` 重新挂载非受控输入，修复客户端导航（如清除筛选/点导航“商品”）后复选框与单选框状态不重置的问题。
+  - 新增 [tests/unit/filters.test.ts](tests/unit/filters.test.ts)（11 个用例：参数解析、边界/非法值、关键词大小写与空格、同组或、跨组与、价格档位、种子数据结果）；新增 [tests/e2e/filters.spec.ts](tests/e2e/filters.spec.ts)（6 个用例：名称/产区/风味搜索、空状态与清除、多选与刷新保留、价格单选切换、跨组与搜索同时生效、URL 直接访问与非法参数）。
+  - README、CLAUDE.md 同步当前进度。
+- 验证（Node 22.24.0）：
+  - `npm test` ✅ 8 files / 64 tests（原 53 + 新增 11 个用例）。
+  - `npm run lint` ✅、`npm run typecheck` ✅。
+  - `npm run build` ✅，`/products` 仍为动态渲染（`ƒ`）。
+  - `npm run test:e2e` ✅ 18 passed：搜索三途径、无结果提示与清除、烘焙度/产区多选（8 款 / 6 款）、价格单选切换、跨组与搜索组合（1 款）、URL 复现与非法参数忽略；原有首页/列表/三宽度用例全部通过。
+- 验收：
+  - AC-03 ✅：名称（耶加雪菲）、产区（云南）、风味（黑巧克力）关键词均命中；首尾空格不影响结果；无结果有提示。
+  - AC-04 ✅：烘焙度与产区可多选、价格单选；组内为或、跨组为且；清除全部筛选恢复 12 款完整列表。
+- 决策/风险：
+  - 未新增依赖、未改动 schema/迁移。架构文档建议用 Zod 解析参数，但 `zod` 目前只是传递依赖、未在 `package.json` 声明；按“新增依赖需批准”规则，本次沿用 `lib/auth-validation.ts` 的手写纯函数校验风格，后续如需统一引入 Zod 需先获批准（已记入 BACKLOG）。
+  - 商品量小（12 款），在服务端加载 `isActive = true` 商品后用纯函数过滤，以便可靠覆盖风味标签数组的大小写不敏感匹配与组合逻辑；列表增长后再评估下推到 Prisma/SQL。
+  - URL 保留用户原始输入（含首尾空格），服务端归一化后用于过滤与回显。
+- 下一步：M1-05（未开始）。
+
+## 2026-12-15 · M1-05 商品详情 · 完成
+
+- 改动：
+  - [lib/constants.ts](lib/constants.ts)：新增 `PROCESS_METHODS` / `PROCESS_LABELS`（水洗 / 日晒 / 蜜处理）。
+  - [lib/stock.ts](lib/stock.ts)：新增 `getMaxQuantity(stock)` = `min(库存, 99)`（售罄为 0，非负整数校验），抽出共享库存校验。
+  - 新增 [app/(store)/products/[slug]/page.tsx](app/(store)/products/[slug]/page.tsx)：按 slug 查询 `isActive = true` 商品（不存在或下架调用 `notFound()`）；展示主图、名称、价格、库存状态、简介、产区、处理法、烘焙度、规格、风味；数量下拉 1~min(库存, 99)，售罄时禁用且无可选数量；加购按钮为禁用占位（售罄显示“售罄”，其余显示“加入购物车”并附说明，M2-03 接入真实逻辑）；顶部返回列表入口；`generateMetadata` 设置商品标题/描述，与页面共享 React `cache` 查询；`force-dynamic` 避免构建期查库。
+  - [tests/unit/stock.test.ts](tests/unit/stock.test.ts)：新增数量上限边界与非法输入用例（2 个）。
+  - 新增 [tests/e2e/product-detail.spec.ts](tests/e2e/product-detail.spec.ts)（9 个用例：完整属性与数量选择、低库存上限 3、售罄禁用与不可选数量、首页精选进入详情、列表进入详情并返回、不存在商品 404、360/768/1024 无溢出）。
+  - README、CLAUDE.md 同步当前进度。
+- 验证（Node 22.24.0）：
+  - `npm test` ✅ 8 files / 66 tests（原 64 + 新增 2）。
+  - `npm run lint` ✅、`npm run typecheck` ✅。
+  - `npm run build` ✅，路由新增 `ƒ /products/[slug]`（动态渲染，构建期不查库）。
+  - `npm run test:e2e` ✅ 27 passed（原有 18 + 新增 9）。
+- 验收：
+  - AC-05 ✅：属性完整；库存为 0 时按钮禁用并显示“售罄”；数量选择上限为 min(库存, 99)，低库存商品仅能选到库存数。
+  - M1-02 遗留项闭合 ✅：`/products` 与 `/products/[slug]` 均已存在，首页精选与列表卡片可正常跳转详情，AC-01 完整通过。
+- 决策/风险：
+  - 未新增依赖、未改动 schema/迁移。
+  - 加购按钮与数量控件当前为服务端占位；M2-03 接入 Server Action 时替换为真实提交（保留同样的库存上限规则）。
+  - 不可见/下架商品统一返回 404（不泄露存在性）；404 页面暂为 Next.js 默认页，自定义页面属 M1-06。
+- 下一步：M1-06（未开始）。
+
+## 2026-12-15 · M1-06 静态页、404 与错误页 · 完成
+
+- 改动：
+  - 新增 [app/(store)/about/page.tsx](app/(store)/about/page.tsx)：关于页（品牌介绍、三项坚持、演示性质说明，无联系表单），复用前台导航与页脚。
+  - 新增 [app/(store)/privacy/page.tsx](app/(store)/privacy/page.tsx)：隐私与演示说明页（学习演示项目、收集的信息仅用于演示订单、不收集支付卡信息、数据可能被重置、虚构邮箱）。
+  - 新增 [app/not-found.tsx](app/not-found.tsx)：自定义 404 页面，含返回首页与浏览咖啡豆入口，并复用站点导航与页脚。
+  - 新增 [app/error.tsx](app/error.tsx)：客户端错误边界（记录错误、重试按钮、返回首页 / 商品列表入口）与 [app/global-error.tsx](app/global-error.tsx)：根布局错误兜底页（自带 html/body、内联样式、重试与返回入口）。
+  - 页脚 [components/store/site-footer.tsx](components/store/site-footer.tsx) 原有关于、隐私与演示说明、虚构邮箱、版权链接全部可达，无需改动。
+  - 新增 [tests/e2e/static-pages.spec.ts](tests/e2e/static-pages.spec.ts)（7 个用例：页脚链接与静态页内容、隐私说明要点、未知路径 404 与返回入口、商品 404 自定义页、360/768/1024 静态页与 404 无横向溢出）。
+  - README、CLAUDE.md 同步当前进度；BACKLOG 记录 M1 代码审查遗留项，留待 M1-07 / 后续验收处理。
+- 验证（Node 22.24.0）：
+  - `npm test` ✅ 8 files / 66 tests（M1-06 未新增单元测试）。
+  - `npm run lint` ✅、`npm run typecheck` ✅。
+  - `npm run build` ✅：`/about`、`/privacy`、`/_not-found` 为静态（`○`），`/`、`/products`、`/products/[slug]` 仍为动态（`ƒ`）。
+  - `npm run test:e2e` ✅ 34 passed（原 27 + 新增 7）。
+  - 错误页手工验证 ✅：临时在关于页抛出错误后访问 `/about`，返回 HTTP 500，页面渲染自定义错误边界（“页面出了点问题”、重试按钮、返回首页与浏览咖啡豆链接，保留导航与页脚）；随后恢复代码并确认无残留服务进程。
+- 验收：
+  - AC-31 静态部分 ✅：404 页面（未知路径与不存在/下架商品）有明确提示与返回首页 / 商品列表入口；通用错误页有重试与返回入口；空购物车、空订单属后续 M2/M3。
+  - 页脚链接 ✅：关于页、隐私与演示说明页邮件链接（虚构 `mailto:hello@minimall.example`）与版权；关于页无联系表单。
+- 决策/风险：
+  - 未新增依赖、未改动 schema/迁移。
+  - 静态页放在 `(store)` 路由组以复用前台导航/页脚；`not-found.tsx` 与 `error.tsx` 放在 app 根级以覆盖全局未知路径，并在内部显式渲染 `SiteHeader` / `SiteFooter` 保持一致外观。
+  - 代码审查（`/code-review`）的 10 条发现未在本任务处理，已记录到 `docs/BACKLOG.md`，留待后续验收统一评估。
+- 下一步：M1-07（未开始）。
+
+## 2026-12-15 · M1-06 修复 · 错误页「重试」无法恢复
+
+- 改动：`app/error.tsx` 与 `app/global-error.tsx` 的“重试”按钮从 `reset()` 改为 Next.js 16 提供的 `retry()`，重试时会重新请求并渲染出错的 Server Component，而不是仅清空客户端错误状态。
+- 验证（Node 22.24.0）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run build` ✅、`npm run test:e2e` ✅ 34 passed；临时在 `/products` 注入服务端故障 → 错误页出现（HTTP 500），移除故障后点击“重试” → 恢复“全部咖啡豆”与 12 款商品，随后复原临时代码并确认无残留进程。
+- 下一步：M1-07（未开始）。
+
+## 2026-12-15 · M1-07 M1 测试与验收 · 完成
+
+- 改动：
+  - 新增 [components/store/clear-filters-link.tsx](components/store/clear-filters-link.tsx)：点击“清除全部筛选”时先 `form.reset()` 再回到 `/products`，修复 URL 本来无筛选参数时表单 key 不变、未提交的勾选/输入/价格选择残留的问题；[components/store/product-filters.tsx](components/store/product-filters.tsx) 改用该链接。
+  - [tests/e2e/filters.spec.ts](tests/e2e/filters.spec.ts)：新增“未提交的勾选、输入与价格选择点击清除全部筛选后一并清空”用例。
+  - 新增 [tests/e2e/m1-flow.spec.ts](tests/e2e/m1-flow.spec.ts)：完整浏览闭环 E2E（首页 → 列表 → 搜索+筛选 → 详情/数量 → 返回列表 → 售罄商品详情禁用态）。
+  - M1 要求的单元测试已覆盖：金额格式化（`tests/unit/money.test.ts`）、库存文案与数量上限（`tests/unit/stock.test.ts`）、筛选解析与组合（`tests/unit/filters.test.ts`）。
+  - README、CLAUDE.md 同步当前进度；BACKLOG 标记“清除筛选残留”已修复。
+- 验证（Node 22.24.0）：
+  - `npm test` ✅ 8 files / 66 tests；`npm run lint` ✅、`npm run typecheck` ✅、`npm run build` ✅。
+  - `npm run test:e2e` ✅ 36 passed（原 34 + 新增 2）。
+  - 浏览器手工走查（Playwright Chromium，360/768/1024 三宽度，作为首次到店顾客）：首页 4 款精选 → 点击“浏览咖啡豆”进入列表 12 款 → 搜索“耶加雪菲”命中 1 款 → 进入详情（属性完整、数量可选 3、占位加购按钮禁用）→ 返回列表搜索“不存在的风味”显示空状态并可清除 → 烘焙度多选（浅烘+深烘）8 款、产区多选（云南+哥伦比亚）6 款、价格单选 60~99 元 4 款、跨组组合（黑巧克力+深烘+≥100 元）3 款 → 未提交勾选/输入后点“清除全部筛选”全部清空且恢复 12 款 → 售罄商品（哥伦比亚 娜玲珑 日晒）详情按钮禁用显示“售罄”、数量不可选；三宽度全程无横向溢出。
+  - 下架商品实际测试：临时将开发库 `guatemala-antigua-washed` 的 `isActive` 置为 `false`（仅此一行），确认 `/products` 列表为 11 款、按名称搜索命中 0 且有“没有找到”提示、直接访问 `/products/guatemala-antigua-washed` 返回 HTTP 404 自定义“页面未找到”页（带“返回首页”“浏览咖啡豆”链接）；随后恢复 `isActive=true`，确认列表恢复 12 款、详情返回 HTTP 200。开发库确认无 `isActive=false` 残留，无残留服务进程。
+- 验收：
+  - AC-01 首页 ✅：品牌区、4 款精选（数据库 `isFeatured`）与商品列表入口，点击可正常跳转。
+  - AC-02 商品列表 ✅：12 款演示商品均展示图、名称、产区、烘焙度、风味、价格和库存状态；售罄商品显示“售罄”。
+  - AC-03 搜索 ✅：名称、产区、风味关键词均能命中；大小写与首尾空格不影响结果；无结果有提示。
+  - AC-04 筛选 ✅：烘焙度/产区多选、价格单选，同组为或、跨组为且，“清除全部筛选”恢复 12 款并清空表单（含未提交输入）。
+  - AC-05 商品详情 ✅：属性完整；库存 0 时按钮禁用并显示“售罄”；数量上限为 min(库存, 99)。
+  - M1 全部 AC 通过；360/768/1024 冒烟通过。
+- 决策/风险：
+  - 本次修复了未提交筛选清除不干净的问题（审查发现第 3 条）。
+  - 其余代码审查发现仍在 `docs/BACKLOG.md`（如价格档位在 ¥59.01~¥59.99 的整分边界空洞、种子重复执行覆盖库存、产区选项硬编码、E2E 依赖开发库数量等），不阻断本次 M1 验收，留待后续里程碑处理。
+  - 未新增依赖、未改动 schema/迁移。
+- 下一步：M2-01（未开始）。

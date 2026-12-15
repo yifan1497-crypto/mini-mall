@@ -1,6 +1,6 @@
 /**
  * 种子入口。
- * S0-04：创建管理员账号；12 款商品在 M1-01 写入。
+ * S0-04：创建管理员账号；M1-01：按 slug 幂等写入 12 款演示商品。
  * 安全原则：默认拒绝。管理员只能由本脚本在账号不存在时创建；
  * 绝不自动提升任何已存在的普通用户，也不自动重置已有管理员的密码。
  */
@@ -10,6 +10,7 @@ import {
   decideSeedAction,
   validateSeedCredentials,
 } from "../lib/seed-admin";
+import { SEED_PRODUCTS } from "../lib/seed-products";
 
 // Prisma CLI 不会自动读取 .env.local；先加载本地文件，再回退到 .env。
 // 已存在的进程环境变量优先（CI / 部署平台注入）。
@@ -66,36 +67,48 @@ export async function runSeed() {
 
     if (decision.action === "noop") {
       console.log("管理员账号已存在且凭据匹配，无需修改。");
-      return;
-    }
-
-    // 仅在账号确实不存在时创建，确保密码哈希与验证流程与 Better Auth 一致。
-    // 非 Next.js 请求上下文中 nextCookies 会安全跳过写 Cookie。
-    const created = await auth.api.signUpEmail({
-      body: { name: "Admin", email, password },
-    });
-
-    const userId = created?.user?.id;
-
-    if (!userId) {
-      throw new Error("管理员账号创建失败。");
-    }
-
-    try {
-      await prisma.user.update({
-        where: { id: userId },
-        data: { role: "ADMIN" },
+    } else {
+      // 仅在账号确实不存在时创建，确保密码哈希与验证流程与 Better Auth 一致。
+      // 非 Next.js 请求上下文中 nextCookies 会安全跳过写 Cookie。
+      const created = await auth.api.signUpEmail({
+        body: { name: "Admin", email, password },
       });
-    } catch (error) {
-      // 只回滚本次新建的账号，避免留下占用种子邮箱的普通账号。
-      await prisma.user.delete({ where: { id: userId } }).catch(() => undefined);
-      throw error;
+
+      const userId = created?.user?.id;
+
+      if (!userId) {
+        throw new Error("管理员账号创建失败。");
+      }
+
+      try {
+        await prisma.user.update({
+          where: { id: userId },
+          data: { role: "ADMIN" },
+        });
+      } catch (error) {
+        // 只回滚本次新建的账号，避免留下占用种子邮箱的普通账号。
+        await prisma.user
+          .delete({ where: { id: userId } })
+          .catch(() => undefined);
+        throw error;
+      }
+
+      // signUpEmail 默认 autoSignIn 会创建一个未使用的会话，立即清理。
+      await prisma.session.deleteMany({ where: { userId } });
+
+      console.log("管理员账号已创建；已清理种子登录产生的会话。");
     }
 
-    // signUpEmail 默认 autoSignIn 会创建一个未使用的会话，立即清理。
-    await prisma.session.deleteMany({ where: { userId } });
+    // 商品种子：按唯一 slug upsert，可重复执行且不产生重复商品。
+    for (const product of SEED_PRODUCTS) {
+      await prisma.product.upsert({
+        where: { slug: product.slug },
+        update: product,
+        create: product,
+      });
+    }
 
-    console.log("管理员账号已创建；已清理种子登录产生的会话。");
+    console.log(`商品种子完成：${SEED_PRODUCTS.length} 款已按 slug 幂等写入。`);
   } finally {
     await prisma.$disconnect();
   }
