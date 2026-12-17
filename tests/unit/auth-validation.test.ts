@@ -3,7 +3,11 @@ import {
   decideAuthRequest,
   EXAMPLE_AUTH_SECRET,
   isForbiddenAuthPath,
+  isValidEmail,
+  normalizeEmail,
   resolveAuthSecret,
+  validateLoginInput,
+  validateRegisterInput,
   validateSignUpPayload,
 } from "@/lib/auth-validation";
 
@@ -142,5 +146,141 @@ describe("decideAuthRequest（before-hook 决策）", () => {
     expect(
       decideAuthRequest("/sign-up/email", { name: 1, email: "user@example.com" }),
     ).toEqual({ action: "pass" });
+  });
+});
+
+describe("M2-01 注册 / 登录表单校验", () => {
+  it("normalizeEmail 去除首尾空格并转小写", () => {
+    expect(normalizeEmail("  User@Example.COM  ")).toBe("user@example.com");
+  });
+
+  it("isValidEmail 校验格式与 254 字符上限", () => {
+    expect(isValidEmail("user@example.com")).toBe(true);
+    expect(isValidEmail("not-an-email")).toBe(false);
+    expect(isValidEmail("a@b")).toBe(false);
+    expect(isValidEmail("a b@example.com")).toBe(false);
+    expect(isValidEmail(`${"a".repeat(243)}@example.com`)).toBe(false);
+  });
+
+  it("注册成功时规范化昵称与邮箱", () => {
+    expect(
+      validateRegisterInput({
+        name: "  咖啡爱好者  ",
+        email: "  User@Example.COM ",
+        password: "password123",
+        confirmPassword: "password123",
+      }),
+    ).toEqual({
+      ok: true,
+      values: {
+        name: "咖啡爱好者",
+        email: "user@example.com",
+        password: "password123",
+      },
+    });
+  });
+
+  it("注册字段非法时返回字段级错误", () => {
+    expect(
+      validateRegisterInput({
+        name: "a",
+        email: "bad-email",
+        password: "short",
+        confirmPassword: "different",
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        name: "昵称需为 2~20 个字符。",
+        email: "请输入有效的邮箱地址。",
+        password: "密码需为 8~64 个字符。",
+        confirmPassword: "两次输入的密码不一致。",
+      },
+    });
+  });
+
+  it("注册边界值：昵称 2/20、密码 8/64 可接受，超出则拒绝", () => {
+    const base = {
+      name: "ab",
+      email: "user@example.com",
+      password: "a".repeat(8),
+      confirmPassword: "a".repeat(8),
+    };
+    expect(validateRegisterInput(base).ok).toBe(true);
+    expect(
+      validateRegisterInput({
+        ...base,
+        name: "a".repeat(20),
+        password: "a".repeat(64),
+        confirmPassword: "a".repeat(64),
+      }).ok,
+    ).toBe(true);
+    expect(
+      validateRegisterInput({ ...base, name: "a".repeat(21) }),
+    ).toMatchObject({ ok: false, fieldErrors: { name: expect.any(String) } });
+    expect(
+      validateRegisterInput({
+        ...base,
+        password: "a".repeat(7),
+        confirmPassword: "a".repeat(7),
+      }),
+    ).toMatchObject({ ok: false, fieldErrors: { password: expect.any(String) } });
+    expect(
+      validateRegisterInput({
+        ...base,
+        password: "a".repeat(65),
+        confirmPassword: "a".repeat(65),
+      }),
+    ).toMatchObject({ ok: false, fieldErrors: { password: expect.any(String) } });
+  });
+
+  it("注册邮箱为空与超长给出字段级提示", () => {
+    const longEmail = `${"a".repeat(243)}@example.com`;
+    expect(
+      validateRegisterInput({
+        name: "测试用户",
+        email: "",
+        password: "password123",
+        confirmPassword: "password123",
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: { email: "请输入邮箱。" },
+    });
+    expect(
+      validateRegisterInput({
+        name: "测试用户",
+        email: longEmail,
+        password: "password123",
+        confirmPassword: "password123",
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: { email: expect.stringContaining("254") },
+    });
+  });
+
+  it("登录校验规范化邮箱并拒绝非法输入", () => {
+    expect(
+      validateLoginInput({
+        email: "  User@Example.COM ",
+        password: "password123",
+      }),
+    ).toEqual({
+      ok: true,
+      values: { email: "user@example.com", password: "password123" },
+    });
+
+    const failing = [
+      { email: "bad-email", password: "password123" },
+      { email: "", password: "password123" },
+      { email: "user@example.com", password: "" },
+      { email: "user@example.com", password: "short" },
+      { email: "user@example.com", password: "a".repeat(65) },
+    ];
+
+    for (const input of failing) {
+      expect(validateLoginInput(input)).toEqual({ ok: false });
+    }
   });
 });

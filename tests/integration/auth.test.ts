@@ -135,3 +135,46 @@ describe("注册安全规则", () => {
     expect(error?.body?.code).toBe("USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL");
   });
 });
+
+describe("登录会话与过期（M2-02）", () => {
+  it("登录会话保持约 7 天；会话过期后 getSession 返回 null", async () => {
+    const email = testEmail("session-expiry");
+    await signUp({
+      name: "会话测试",
+      email,
+      password: "password123",
+    });
+
+    const { headers, response } = await auth.api.signInEmail({
+      body: { email, password: "password123" },
+      returnHeaders: true,
+    });
+
+    expect(response.user.email).toBe(email);
+    const setCookie = headers.get("set-cookie");
+    expect(setCookie).toBeTruthy();
+    const cookie = setCookie!.split(";")[0];
+
+    const session = await auth.api.getSession({
+      headers: new Headers({ cookie }),
+    });
+    expect(session?.user.email).toBe(email);
+
+    const remainingDays =
+      (new Date(session!.session.expiresAt).getTime() - Date.now()) /
+      (24 * 60 * 60 * 1000);
+    expect(remainingDays).toBeGreaterThan(6.9);
+    expect(remainingDays).toBeLessThanOrEqual(7.01);
+
+    // 模拟会话超过 7 天过期：把 expiresAt 改到过去。
+    await prisma.session.updateMany({
+      where: { userId: session!.user.id },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+    });
+
+    const expired = await auth.api.getSession({
+      headers: new Headers({ cookie }),
+    });
+    expect(expired).toBeNull();
+  });
+});

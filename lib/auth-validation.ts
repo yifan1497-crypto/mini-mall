@@ -104,3 +104,129 @@ export function validateSignUpPayload(body: unknown): SignUpPayloadResult {
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// M2-01：注册 / 登录表单校验（纯函数，Server Action 与单元测试共用）
+// ---------------------------------------------------------------------------
+
+export const NAME_MIN_LENGTH = 2;
+export const NAME_MAX_LENGTH = 20;
+export const EMAIL_MAX_LENGTH = 254;
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 64;
+
+export const LOGIN_ERROR_MESSAGE = "邮箱或密码错误";
+export const DUPLICATE_EMAIL_MESSAGE = "该邮箱已注册，请直接登录。";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidEmail(email: string): boolean {
+  return email.length <= EMAIL_MAX_LENGTH && EMAIL_PATTERN.test(email);
+}
+
+export type RegisterField =
+  | "name"
+  | "email"
+  | "password"
+  | "confirmPassword";
+
+export type LoginField = "email" | "password";
+
+export type AuthFieldErrors = Partial<
+  Record<RegisterField | LoginField, string>
+>;
+
+export type AuthFormState =
+  | { status: "idle" }
+  | {
+      status: "error";
+      formError?: string;
+      fieldErrors?: AuthFieldErrors;
+      values?: { name?: string; email?: string };
+    };
+
+export type RegisterValidationResult =
+  | {
+      ok: true;
+      values: { name: string; email: string; password: string };
+    }
+  | {
+      ok: false;
+      fieldErrors: AuthFieldErrors;
+      values: { name: string; email: string };
+    };
+
+export type LoginValidationResult =
+  | { ok: true; values: { email: string; password: string } }
+  | { ok: false };
+
+/**
+ * 校验注册表单（PRD §6.4）：
+ * - 昵称 2~20 字符，trim 后判断；
+ * - 邮箱格式合法、最长 254，trim + lowercase；
+ * - 密码 8~64 字符，需与确认密码一致。
+ */
+export function validateRegisterInput(input: {
+  name: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+}): RegisterValidationResult {
+  const name = input.name.trim();
+  const email = normalizeEmail(input.email);
+  const fieldErrors: AuthFieldErrors = {};
+
+  if (name.length < NAME_MIN_LENGTH || name.length > NAME_MAX_LENGTH) {
+    fieldErrors.name = `昵称需为 ${NAME_MIN_LENGTH}~${NAME_MAX_LENGTH} 个字符。`;
+  }
+
+  if (!email) {
+    fieldErrors.email = "请输入邮箱。";
+  } else if (email.length > EMAIL_MAX_LENGTH) {
+    fieldErrors.email = `邮箱最长 ${EMAIL_MAX_LENGTH} 个字符。`;
+  } else if (!EMAIL_PATTERN.test(email)) {
+    fieldErrors.email = "请输入有效的邮箱地址。";
+  }
+
+  if (
+    input.password.length < PASSWORD_MIN_LENGTH ||
+    input.password.length > PASSWORD_MAX_LENGTH
+  ) {
+    fieldErrors.password = `密码需为 ${PASSWORD_MIN_LENGTH}~${PASSWORD_MAX_LENGTH} 个字符。`;
+  }
+
+  if (input.confirmPassword !== input.password) {
+    fieldErrors.confirmPassword = "两次输入的密码不一致。";
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return { ok: false, fieldErrors, values: { name, email } };
+  }
+
+  return { ok: true, values: { name, email, password: input.password } };
+}
+
+/**
+ * 登录只做最小校验并规范化邮箱。
+ * 任何不合法输入都按统一失败处理，避免区分邮箱是否存在或格式细节。
+ */
+export function validateLoginInput(input: {
+  email: string;
+  password: string;
+}): LoginValidationResult {
+  const email = normalizeEmail(input.email);
+
+  if (
+    !isValidEmail(email) ||
+    input.password.length < PASSWORD_MIN_LENGTH ||
+    input.password.length > PASSWORD_MAX_LENGTH
+  ) {
+    return { ok: false };
+  }
+
+  return { ok: true, values: { email, password: input.password } };
+}

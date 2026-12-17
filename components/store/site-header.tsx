@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ShoppingBag } from "lucide-react";
+import { UserMenu, type HeaderUser } from "@/components/auth/user-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -9,7 +10,7 @@ const primaryNav = [
   { href: "/orders", label: "我的订单" },
 ] as const;
 
-export function SiteHeader() {
+export function SiteHeader({ user }: { user?: HeaderUser | null }) {
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur">
       <div className="mx-auto w-full max-w-6xl px-gutter">
@@ -55,9 +56,13 @@ export function SiteHeader() {
                 </Badge>
               </Link>
             </Button>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/login">登录</Link>
-            </Button>
+            {user ? (
+              <UserMenu user={user} />
+            ) : (
+              <Button asChild variant="outline" size="sm">
+                <Link href="/login">登录</Link>
+              </Button>
+            )}
           </div>
         </div>
 

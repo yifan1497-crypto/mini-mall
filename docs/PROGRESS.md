@@ -404,3 +404,83 @@
   - 其余代码审查发现仍在 `docs/BACKLOG.md`（如价格档位在 ¥59.01~¥59.99 的整分边界空洞、种子重复执行覆盖库存、产区选项硬编码、E2E 依赖开发库数量等），不阻断本次 M1 验收，留待后续里程碑处理。
   - 未新增依赖、未改动 schema/迁移。
 - 下一步：M2-01（未开始）。
+
+## 2026-12-15 · M2-01 注册 / 登录 / 登出 · 完成
+
+- 改动：
+  - [lib/auth-validation.ts](lib/auth-validation.ts)：新增 `normalizeEmail` / `isValidEmail` 与 `validateRegisterInput` / `validateLoginInput` 纯校验（昵称 2~20、邮箱格式与 254 上限、密码 8~64、两次密码一致；邮箱 trim + lowercase；登录失败统一提示）；新增共享表单状态类型。
+  - 新增 [app/(auth)/actions.ts](app/(auth)/actions.ts)：`registerAction`（服务端重新校验 → Better Auth `signUpEmail` 自动登录；重复邮箱映射为邮箱字段错误；不记录密码）、`loginAction`（统一“邮箱或密码错误”，不区分账号是否存在）、`logoutAction`（`signOut` 清除服务端会话与 Cookie → 回首页）。
+  - 新增 `app/(auth)/layout.tsx`、`app/(auth)/login/page.tsx`、`app/(auth)/register/page.tsx`：独立认证布局；已登录访问登录/注册页跳转首页。
+  - 新增 [components/auth/register-form.tsx](components/auth/register-form.tsx)、[components/auth/login-form.tsx](components/auth/login-form.tsx)：`useActionState` 原生表单、字段级/表单级错误提示、`aria-invalid`/`aria-describedby`、提交中禁用按钮；错误后保留昵称/邮箱，不回显密码。
+  - 新增 [components/auth/user-menu.tsx](components/auth/user-menu.tsx)：受控用户菜单（我的订单、退出登录，管理员额外“后台管理”），支持点击外部/Escape 关闭。
+  - [components/store/site-header.tsx](components/store/site-header.tsx) 支持传入会话用户，未登录显示“登录”；[app/(store)/layout.tsx](app/(store)/layout.tsx) 读取 `getSession()` 并传入头部。
+  - 测试：扩展 [tests/unit/auth-validation.test.ts](tests/unit/auth-validation.test.ts)（新增 7 个注册/登录校验用例）；新增 [tests/e2e/auth.spec.ts](tests/e2e/auth.spec.ts)（6 个用例：字段级校验、重复邮箱、错误凭证统一提示、正确登录、刷新保持、用户菜单、登出与刷新、旧 Cookie 重放失效、360/768/1024 无溢出）。
+  - 文档同步 README、CLAUDE.md；BACKLOG 补充 E2E 测试用户清理项。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 8 files / 73 tests。
+  - `npm run test:integration` ✅ 1 file / 6 tests（守卫测试分支）。
+  - `npm run build` ✅：`/login`、`/register` 为动态路由（`ƒ`）；`/about`、`/privacy` 因头部读取会话改为动态渲染。
+  - `npm run test:e2e` ✅ 42 passed（原 36 + 新增 6）。
+  - 实际浏览器手工走查（Chromium，开发服务器）：
+    - 注册字段非法时四项字段级错误全部显示，错误后昵称/邮箱保留；
+    - 用大小写混合且带首尾空格的邮箱注册成功并自动登录，头部显示昵称，数据库/会话邮箱为小写；刷新后仍保持登录；已登录访问 `/login`、`/register` 均跳回首页；
+    - 用户菜单含“我的订单”（`/orders`）与“退出登录”，普通用户无“后台管理”；
+    - 点击退出后头部恢复“登录”，`/api/auth/get-session` 返回 `null`，刷新仍保持未登录；重放登出前的 Cookie 访问 `/api/auth/get-session` 返回 `null`（服务端会话已删除）；
+    - 错误密码与不存在邮箱均只显示“邮箱或密码错误”；正确登录（邮箱大写）后刷新仍保持登录；
+    - 大小写不同的重复邮箱注册被拒绝并提示“该邮箱已注册，请直接登录。”。
+    - 测试创建的开发库 `e2e-m201-*` / `m201.manual.*` 用户已清理，开发库仅余种子管理员；无残留开发服务器。
+- 安全审查（高风险认证改动，独立复核）：
+  - 凭据：未新增任何密钥/环境变量；`.env.local`、`.env.test.local` 仍被忽略且未进入工作区暂存内容；服务端不记录密码，表单错误状态只回显昵称/邮箱。
+  - 账号枚举：登录对非法输入、错误密码、不存在邮箱统一返回“邮箱或密码错误”；Better Auth 对不存在邮箱也执行一次哈希以减小时序差异。
+  - 角色与提权：`role` 仍为 `input: false`；注册 Action 不接收 role；既有集成测试验证伪造 `role: "ADMIN"` 注册结果仍为 `USER`；管理员入口仅在角色为 `ADMIN` 时显示（`/admin` 页面属 M5）。
+  - 会话：数据库会话有效期配置为 7 天，E2E 校验剩余有效期约 7 天；登出后服务端会话删除且旧 Cookie 重放失效（`get-session` 为 `null`），刷新仍为未登录。
+  - 输入校验：注册/登录均在 Server Action 服务端重新校验（不依赖前端）；单元测试覆盖边界/非法值，E2E 覆盖空表单外的实际交互错误，集成测试覆盖 7/65 位密码、1/21 字符昵称、255 字符邮箱、重复邮箱大小写绕过。
+  - 残余风险：未引入直接依赖 `zod`，沿用项目手写纯函数校验风格（已记录 BACKLOG）；`/api/auth/get-session` 响应包含 `session.token` 的既有问题按 M4-04 计划处理；登录限流沿用 Better Auth 默认策略（PRD 将锁定/验证码列为 P1）。
+- 验收：
+  - AC-06 注册 ✅：合法信息注册成功并自动登录；邮箱大小写不同视为同一邮箱，重复注册被拒绝。
+  - AC-07 注册校验 ✅：邮箱格式错误、密码不足 8 位、两次密码不一致、昵称超长均被服务端阻止并给出字段级提示。
+  - AC-08 登录 / 登出 ✅：正确凭证可登录；错误凭证统一提示；刷新保持登录；登出后回到首页/未登录状态，刷新后仍为未登录（受保护页面跳转登录属 M2-02）。
+- 决策/风险：
+  - 未新增依赖、未改动 schema/迁移。
+  - 头部读取会话使 `(store)` 布局动态渲染，`/about`、`/privacy` 从静态变为动态；这是会话感知导航的必要代价。
+  - 管理员菜单的“后台管理”链接在 M5 提供 `/admin` 页面后生效。
+  - 新增 E2E 注册会在开发库留下测试用户（已清理本次运行产生的数据，后续需随 E2E 隔离方案处理，见 BACKLOG）。
+- 下一步：M2-02（未开始）。
+
+## 2026-12-17 · M2-02 受保护路由与会话 · 完成
+
+- 改动：
+  - 新增 [lib/redirect.ts](lib/redirect.ts)：`getSafeNextPath` 只允许站内路径（拦截外链、协议相对地址 `//`、反斜杠、控制字符、编码绕过、超长值、登录/注册循环）；`buildLoginRedirect` 生成 `/login?next=...`；`withNextParam` 在登录/注册页互链时保留安全 next。
+  - [lib/auth-guards.ts](lib/auth-guards.ts)：`requireUser(nextPath?)` / `requireAdmin(nextPath?)` 未登录时跳转带站内 next 的登录地址。
+  - 新增受保护页面占位（均调用 `requireUser`，后续任务填充功能）：[app/(store)/cart/page.tsx](app/(store)/cart/page.tsx)、[app/(store)/checkout/page.tsx](app/(store)/checkout/page.tsx)、[app/(store)/orders/page.tsx](app/(store)/orders/page.tsx)。
+  - [app/(auth)/login/page.tsx](app/(auth)/login/page.tsx)、[app/(auth)/register/page.tsx](app/(auth)/register/page.tsx)、[login-form.tsx](components/auth/login-form.tsx)、[register-form.tsx](components/auth/register-form.tsx)：读取并归一化 `next`，登录/注册互链保留 next，已登录访问登录/注册页时跳转安全 next。
+  - [app/(auth)/actions.ts](app/(auth)/actions.ts)：`loginAction` 与 `registerAction` 从表单读取 `next` 并在服务端再次用 `getSafeNextPath` 校验后跳转，防止篡改隐藏字段。
+  - 测试：新增 [tests/unit/redirect.test.ts](tests/unit/redirect.test.ts)（7 个用例覆盖安全与恶意 next）；扩展 [tests/unit/auth-guards.test.ts](tests/unit/auth-guards.test.ts)（next 跳转与非法 next 回退）；[tests/integration/auth.test.ts](tests/integration/auth.test.ts) 新增会话 7 天及过期失效用例；新增 [tests/e2e/protected-routes.spec.ts](tests/e2e/protected-routes.spec.ts)（7 个用例：匿名访问三页面跳转与 next、注册保留 next 回跳、登出后再次拦截、登录失败后 next 保留并正确回跳、开放重定向/篡改隐藏字段拦截、360/768/1024 无溢出）。
+  - 文档同步 README、CLAUDE.md；BACKLOG 更新 E2E 测试用户清理说明并补充 Server Action 绕过 Better Auth HTTP 默认限流的残余风险。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 9 files / 83 tests。
+  - `npm run test:integration` ✅ 1 file / 7 tests（测试分支：7 天会话 + 过期后 `getSession` 返回 `null`）。
+  - `npm run build` ✅：新增 `/cart`、`/checkout`、`/orders` 动态路由（`ƒ`）。
+  - `npm run test:e2e` ✅ 49 passed（原 42 + 新增 7）。
+  - 实际浏览器手工走查（Chromium + 开发服务器）：
+    - 已登录访问 `/orders` 正常显示；登出后访问 `/cart` 跳转 `/login?next=%2Fcart`；
+    - 登录页先输错密码提示“邮箱或密码错误”，此时隐藏字段 `next` 仍为 `/cart`；再输入正确密码成功回到 `/cart`；
+    - 仅把该测试用户的 `Session.expiresAt` 改到过去（模拟 7 天过期）后，带着旧 Cookie 访问 `/checkout` 被跳转到 `/login?next=%2Fcheckout`；重新登录后回到 `/checkout`；
+    - 测试用户已清理，开发库仅余种子管理员，无残留开发服务器。
+- 安全审查（高风险认证/权限改动，独立复核）：
+  - 开放重定向：单测覆盖 `https://evil.com`、`//evil.com`、`/\evil.com`、`%5C`/`%2F%2F` 编码、反斜杠、控制字符、`/..//evil.com`、`/login`、`/register`、超长值等；E2E 实际在登录页尝试外链/协议相对/反斜杠 payload，并篡改隐藏 `next` 字段，最终均只停留在 `http://localhost:3000/`。
+  - 服务端二次校验：登录/注册 Server Action 不信任页面隐藏字段，每次提交重新 `getSafeNextPath`；错误状态下 next 不丢失。
+  - 守卫：三页面均在页面服务端调用 `requireUser`，无客户端跳过路径；无 `middleware.ts`/`proxy.ts`；后续 Server Action 仍需独立调用守卫（架构不变）。
+  - 会话：有效期 7 天由集成测试与 E2E 共同验证；会话过期（DB `expiresAt` 过去）后 `getSession` 返回 `null`，浏览器访问受保护页带 next 跳登录并可回跳；登出立即删除服务端会话（M2-01 旧 Cookie 重放验证 + M2-02 登出后访问 `/cart` 跳转验证）。
+  - 角色：普通用户仍无“后台管理”入口；`/admin` 及管理员入口完整按角色控制留待 M5。
+  - 凭据：未新增依赖/密钥；未改动 schema/迁移；`.env.local` 未被改动。
+  - 残余风险：登录/注册 Server Action 直接调用 `auth.api`，不经过 Better Auth `/api/auth/*` HTTP 路由的默认限流（PRD 将登录限流列为 P1），已记入 BACKLOG；E2E 会在开发库创建测试用户，已清理本次运行并记录待 E2E 隔离方案统一处理。
+- 验收：
+  - AC-09 会话过期 ✅：会话超过 7 天/失效后访问受保护页需重新登录，且返回地址正确（`/cart`、`/checkout` 实测）。
+  - AC-15 登录前置部分 ✅：未登录访问 `/checkout` 被引导登录并在登录后返回；购物车为空的完整结算门槛属 M3-01。
+  - AC-08 登出行为 ✅：登录后访问受保护页正常；登出后受保护页立即跳转登录并带 next。
+- 决策/风险：
+  - 受保护页面当前为占位页，实际购物车/结算/订单内容由 M2-03/M2-04/M3-01/M3-05 填充。
+  - 管理员入口继续按角色条件渲染（M5 提供 `/admin` 页面）。
+  - 未新增依赖、未改动 schema/迁移。
+- 下一步：M2-03（未开始）。

@@ -69,6 +69,24 @@ describe("会话守卫", () => {
     expect(redirectMock).toHaveBeenCalledWith("/login");
   });
 
+  it("requireUser：传入站内路径时记录 next 返回地址", async () => {
+    getSessionMock.mockResolvedValue(null as never);
+
+    await expect(requireUser("/cart")).rejects.toThrow(
+      "NEXT_REDIRECT:/login?next=%2Fcart",
+    );
+    expect(redirectMock).toHaveBeenCalledWith("/login?next=%2Fcart");
+  });
+
+  it("requireUser：非法 next 回退到普通登录页", async () => {
+    getSessionMock.mockResolvedValue(null as never);
+
+    await expect(requireUser("https://evil.com")).rejects.toThrow(
+      "NEXT_REDIRECT:/login",
+    );
+    expect(redirectMock).toHaveBeenCalledWith("/login");
+  });
+
   it("requireUser：已登录返回会话", async () => {
     const session = sessionWithRole("USER");
     getSessionMock.mockResolvedValue(session as never);
@@ -82,6 +100,15 @@ describe("会话守卫", () => {
 
     await expect(requireAdmin()).rejects.toThrow("NEXT_REDIRECT:/login");
     expect(redirectMock).toHaveBeenCalledWith("/login");
+  });
+
+  it("requireAdmin：匿名时也可记录 next", async () => {
+    getSessionMock.mockResolvedValue(null as never);
+
+    await expect(requireAdmin("/admin")).rejects.toThrow(
+      "NEXT_REDIRECT:/login?next=%2Fadmin",
+    );
+    expect(redirectMock).toHaveBeenCalledWith("/login?next=%2Fadmin");
   });
 
   it("requireAdmin：普通用户回首页", async () => {
