@@ -484,3 +484,35 @@
   - 管理员入口继续按角色条件渲染（M5 提供 `/admin` 页面）。
   - 未新增依赖、未改动 schema/迁移。
 - 下一步：M2-03（未开始）。
+
+## 2026-12-17 · M2-03 购物车模型与操作 · 完成
+
+- 改动：
+  - 新增 [lib/cart.ts](lib/cart.ts)：购物车纯规则（`parseCartQuantity` 仅接受 1~99 整数；`mergeCartQuantity` / `clampCartQuantity` 按 min(库存, 99) 合并/截断并标记 adjusted；`getCartItemAvailability` 区分 AVAILABLE / INACTIVE / SOLD_OUT / INSUFFICIENT_STOCK 及文案；`calculateLineTotalCents` / `calculateCartSummary` 整数分小计与总计，默认包邮无税）、Action 状态类型。
+  - 新增 [lib/cart-operations.ts](lib/cart-operations.ts)：基于 Prisma 的加购（存在/上架/有库存校验 + 唯一行合并 + 乐观并发 CAS 与 P2002 重试）、改数量（归属过滤、下架/售罄拒绝、库存截断）、删除（按 userId 归属过滤）、清空（仅当前用户）、`getCartForUser`（附带小计与可用状态，下架商品标记 INACTIVE）。
+  - 新增 [app/(store)/cart/actions.ts](app/(store)/cart/actions.ts)：`addToCartAction` / `updateCartItemAction` / `removeCartItemAction` / `clearCartAction` Server Actions，每次校验登录并按用户归属操作；未登录使用安全 `next` 跳转登录；成功后 `revalidatePath("/cart")` 与 `revalidatePath("/", "layout")` 刷新页面和头部角标。
+  - 新增 [components/store/add-to-cart-form.tsx](components/store/add-to-cart-form.tsx) 并接入 [app/(store)/products/[slug]/page.tsx](app/(store)/products/[slug]/page.tsx)：替换占位加购按钮，提交数量并显示成功/按上限调整/售罄/下架反馈；售罄仍禁用；未登录点击由 Server Action 跳转登录.
+  - 测试：新增 [tests/unit/cart.test.ts](tests/unit/cart.test.ts)（9 个纯规则用例）；新增 [tests/integration/cart.test.ts](tests/integration/cart.test.ts)（6 个测试分支用例：唯一约束/合并/上限/跨用户隔离/售罄下架拒绝/改量归属/删除/清空）；新增 [tests/e2e/cart-actions.spec.ts](tests/e2e/cart-actions.spec.ts)（3 个用例：未登录加购回跳不自动加购、重复加购合并与上限反馈、两浏览器上下文跨设备共享）；更新 [tests/e2e/product-detail.spec.ts](tests/e2e/product-detail.spec.ts) 与 [tests/e2e/m1-flow.spec.ts](tests/e2e/m1-flow.spec.ts) 的按钮断言（库存商品按钮由占位禁用改为可用）。
+  - 文档同步 README、CLAUDE.md；BACKLOG 补充 E2E 测试用户前缀与本地 Playwright 并行网络抖动说明。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 10 files / 92 tests、`npm run build` ✅。
+  - `npm run test:integration` ✅ 2 files / 13 tests（测试分支；期间遇到 Neon 瞬时网络错误，重试后全通过）。
+  - `npm run test:e2e`：最终 `npx playwright test --workers=4` ✅ 52 passed。默认 16 workers 连续运行时遇到 Neon 开发库 WebSocket 瞬时网络错误导致个别旧用例超时（失败快照为“注册中…”或错误边界），改用 4 workers 后全部通过；M2-03 的 3 个购物车用例在两种并发下均通过。
+  - 实际浏览器验证：E2E 使用真实 Chromium 完成：未登录点击加购跳转 `/login?next=/products/ethiopia-yirgacheffe-washed`，登录后回商品页且首次加购数量为 2（证明未自动加购）；同商品重复加购 5→10→24 件并出现“已按库存上限调整”提示；两个独立浏览器上下文登录同一账号，分别加购 2 件与 3 件后显示“当前数量 5 件”。
+  - 开发库测试用户（`e2e-m201-*` / `e2e-m202-*` / `e2e-m203-*` / 手测账号）已清理，剩余 1 个种子管理员、0 条购物车项；无残留开发服务器。
+- 安全审查（高风险购物车写操作，独立复核）：
+  - 鉴权：四个 Server Action 第一行均调用 `getSession()`，未登录跳转带站内 next 的登录页；无游客购物车；页面守卫与 Action 守卫分离。
+  - 越权（IDOR）：改数量、删除均按 `{ id, userId }` 过滤（更新用 `updateMany` 条件含 userId），删除/修改他人 itemId 统一返回“购物车商品不存在”；清空只按当前 userId 删除；集成测试验证 A 无法修改/删除 B 的购物车项；读取只按 userId。
+  - 输入与边界：服务端重新解析数量，拒绝 0、负数、小数、超 99、非数字（`parseCartQuantity` / 操作层双重校验）；售罄/下架/不存在商品加购被拒；改数量下架/售罄被拒且库存上限截断；`getCartForUser` 对下架商品标记 `INACTIVE`（不可购买）。
+  - 并发与唯一约束：依赖 `(userId, productId)` 唯一约束保证单行；合并使用 `quantity` 乐观条件 CAS，P2002/并发修改重读重试（最多 5 次），避免简单读改写丢数量；集成测试验证重复加购仅一行、总量正确、不同用户隔离。
+  - 配置/凭据：无新增依赖、无 schema/迁移改动（CartItem 表与唯一约束在初始化迁移中已存在）；未改动环境变量/密钥。
+  - 残余风险：购物车页面与头部角标 UI 仍待 M2-04（`revalidatePath("/", "layout")` 已为角标刷新准备好）；加购/改数量按读取时的库存截断，最终下单时仍会二次校验库存（M3 事务）；极高并发下 5 次 CAS 重试仍冲突会抛出错误进入错误边界，后续可按需增加重试或友好提示；E2E 创建开发库测试用户及本地并行访问 Neon 的网络抖动仍需 E2E 隔离方案（已记 BACKLOG）。
+- 验收：
+  - AC-10 加购登录门槛 ✅：未登录点击加购被引导登录，登录后回到原商品页，不自动加购。
+  - AC-11 加购与合并 ✅：同一商品重复加购合并、不超过 min(库存, 99)；小计与总计计算由纯函数单测验证（购物车页面展示属 M2-04）。
+  - AC-14 跨设备一致 ✅：同一账号两个独立浏览器上下文共享同一购物车（2 + 3 = 5），不同账号互相隔离（集成测试 + E2E）。
+- 决策/风险：
+  - 为避免远程 Neon 上交互式事务超时，加购合并改为“唯一约束 + 乐观并发 CAS 重试”，不持有长事务；后续订单扣库存仍按 M3 事务实现。
+  - `/cart` 页面仍为受保护占位页，完整列表/数量控件/删除/清空二次确认/角标属 M2-04。
+  - 本次改动未提交 Git。
+- 下一步：M2-04（未开始）。

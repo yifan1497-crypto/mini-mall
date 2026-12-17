@@ -43,7 +43,7 @@ test.describe("M1 顾客浏览闭环", () => {
     await expect(quantity).toHaveValue("2");
     await expect(
       page.getByRole("button", { name: "加入购物车" }),
-    ).toBeDisabled();
+    ).toBeEnabled();
 
     // 返回列表并查看售罄商品
     await page.getByRole("link", { name: "返回全部咖啡豆" }).click();

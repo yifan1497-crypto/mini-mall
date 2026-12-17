@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("商品详情（M1-05）", () => {
-  test("展示完整商品属性、数量选择与占位加购按钮", async ({ page }) => {
+  test("展示完整商品属性、数量选择与加购按钮", async ({ page }) => {
     await page.goto("/products/ethiopia-yirgacheffe-washed");
 
     await expect(
@@ -39,7 +39,7 @@ test.describe("商品详情（M1-05）", () => {
 
     const addToCart = page.getByRole("button", { name: "加入购物车" });
     await expect(addToCart).toBeVisible();
-    await expect(addToCart).toBeDisabled();
+    await expect(addToCart).toBeEnabled();
   });
 
   test("低库存商品数量上限为库存数", async ({ page }) => {

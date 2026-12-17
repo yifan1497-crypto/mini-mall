@@ -4,8 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ArrowLeft } from "lucide-react";
+import { AddToCartForm } from "@/components/store/add-to-cart-form";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { PROCESS_LABELS, ROAST_LABELS } from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import { formatPriceCents } from "@/lib/money";
@@ -65,10 +65,6 @@ export default async function ProductDetailPage({
   const stockStatus = getStockStatus(product.stock);
   const soldOut = stockStatus === "SOLD_OUT";
   const maxQuantity = getMaxQuantity(product.stock);
-  const quantityOptions = Array.from(
-    { length: maxQuantity },
-    (_, index) => index + 1,
-  );
   const stockBadgeVariant = soldOut
     ? "destructive"
     : stockStatus === "LOW_STOCK"
@@ -155,50 +151,11 @@ export default async function ProductDetailPage({
             </div>
           </dl>
 
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-end gap-4">
-              <div className="flex flex-col gap-2">
-                <label htmlFor="quantity" className="text-sm font-medium">
-                  数量
-                </label>
-                <select
-                  id="quantity"
-                  name="quantity"
-                  defaultValue={soldOut ? "" : "1"}
-                  disabled={soldOut}
-                  className="h-9 min-w-20 rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {soldOut ? (
-                    <option value="">—</option>
-                  ) : (
-                    quantityOptions.map((quantity) => (
-                      <option key={quantity} value={quantity}>
-                        {quantity}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-
-              <Button
-                type="button"
-                size="lg"
-                disabled
-                aria-describedby={soldOut ? undefined : "add-to-cart-note"}
-              >
-                {soldOut ? "售罄" : "加入购物车"}
-              </Button>
-            </div>
-
-            {soldOut ? null : (
-              <p
-                id="add-to-cart-note"
-                className="text-sm text-muted-foreground"
-              >
-                加购功能将在账号与购物车模块开放，当前为预览占位。
-              </p>
-            )}
-          </div>
+          <AddToCartForm
+            slug={product.slug}
+            maxQuantity={maxQuantity}
+            soldOut={soldOut}
+          />
         </div>
       </div>
     </article>
