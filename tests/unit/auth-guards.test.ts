@@ -20,7 +20,12 @@ vi.mock("@/lib/auth", () => ({
 
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getSession, requireAdmin, requireUser } from "@/lib/auth-guards";
+import {
+  getSession,
+  requireAdmin,
+  requireAdminAction,
+  requireUser,
+} from "@/lib/auth-guards";
 
 const getSessionMock = vi.mocked(auth.api.getSession);
 const redirectMock = vi.mocked(redirect);
@@ -124,5 +129,40 @@ describe("会话守卫", () => {
 
     await expect(requireAdmin()).resolves.toBe(session);
     expect(redirectMock).not.toHaveBeenCalled();
+  });
+
+  it("requireAdminAction：匿名返回 UNAUTHENTICATED 且不重定向", async () => {
+    getSessionMock.mockResolvedValue(null as never);
+
+    await expect(requireAdminAction()).resolves.toEqual({
+      ok: false,
+      reason: "UNAUTHENTICATED",
+    });
+    expect(redirectMock).not.toHaveBeenCalled();
+  });
+
+  it("requireAdminAction：普通用户返回 FORBIDDEN 且不重定向", async () => {
+    getSessionMock.mockResolvedValue(sessionWithRole("USER") as never);
+
+    await expect(requireAdminAction()).resolves.toEqual({
+      ok: false,
+      reason: "FORBIDDEN",
+    });
+    expect(redirectMock).not.toHaveBeenCalled();
+  });
+
+  it("requireAdminAction：仅精确匹配 ADMIN 角色才放行", async () => {
+    getSessionMock.mockResolvedValue(sessionWithRole("admin") as never);
+    await expect(requireAdminAction()).resolves.toEqual({
+      ok: false,
+      reason: "FORBIDDEN",
+    });
+
+    const session = sessionWithRole("ADMIN");
+    getSessionMock.mockResolvedValue(session as never);
+    await expect(requireAdminAction()).resolves.toEqual({
+      ok: true,
+      session,
+    });
   });
 });

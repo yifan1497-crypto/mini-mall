@@ -37,3 +37,26 @@ export async function requireAdmin(nextPath?: string) {
 
   return session;
 }
+
+export type AdminActionGuardResult =
+  | { ok: true; session: NonNullable<Awaited<ReturnType<typeof getSession>>> }
+  | { ok: false; reason: "UNAUTHENTICATED" | "FORBIDDEN" };
+
+/**
+ * 后台 Server Action 的权限守卫。
+ * 页面守卫只负责 UX；每个后台写操作必须在 action 首行再次校验角色，
+ * 且不信任任何前端传入的角色/用户 ID。
+ */
+export async function requireAdminAction(): Promise<AdminActionGuardResult> {
+  const session = await getSession();
+
+  if (!session) {
+    return { ok: false, reason: "UNAUTHENTICATED" };
+  }
+
+  if (session.user.role !== "ADMIN") {
+    return { ok: false, reason: "FORBIDDEN" };
+  }
+
+  return { ok: true, session };
+}

@@ -1027,3 +1027,52 @@
   - E2E 会残留 `e2e-*` 测试用户（本次已手动清理），清理钩子记入 BACKLOG。
   - 本次改动未提交 Git（工作区含 M4-07 新文件与文档修改）。
 - 下一步：M5-01（未开始）。
+
+## 2026-12-18 · M5-01 管理员角色与后台骨架 · 完成
+
+- 改动：
+  - 新增 [app/admin/layout.tsx](app/admin/layout.tsx)：调用 `requireAdmin("/admin")`，挂载 `AdminSidebar`、跳过链接与 `#main-content`；页面 metadata 设置 `robots: noindex`。
+  - 新增后台骨架页面：[app/admin/page.tsx](app/admin/page.tsx)（看板占位）、[app/admin/products/page.tsx](app/admin/products/page.tsx)、[app/admin/orders/page.tsx](app/admin/orders/page.tsx)、[app/admin/users/page.tsx](app/admin/users/page.tsx)，每个页面内部再次调用 `requireAdmin()`。
+  - 更新 [components/admin/admin-sidebar.tsx](components/admin/admin-sidebar.tsx)：移除占位文案，展示管理员昵称/邮箱，侧边栏含看板/商品/订单/用户与“返回商店”，小屏横向导航、`md+` 固定侧栏。
+  - [lib/auth-guards.ts](lib/auth-guards.ts) 新增 `requireAdminAction()`：供后台 Server Action 首行校验，返回 `{ ok: true, session }` 或 `{ ok: false, reason: "UNAUTHENTICATED" | "FORBIDDEN" }`（不重定向）。
+  - 测试：更新 [tests/unit/auth-guards.test.ts](tests/unit/auth-guards.test.ts)（匿名/普通用户/小写 admin 拒绝、精确 `ADMIN` 放行）；新增 [tests/e2e/admin-access.spec.ts](tests/e2e/admin-access.spec.ts) 3 条用例（匿名跳转登录并记录 next；普通用户菜单无后台入口且直接访问 `/admin` 及子页被重定向回首页；临时管理员可访问后台骨架、侧边栏各入口与返回商店，测试后精确清理临时用户）。
+  - 文档同步：README 路线图、BACKLOG（M5-01 遗留）、CLAUDE.md（Current state 与 §9：M5-01 完成、下一步 M5-02）。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 15 files / 121 tests、`npm run build` ✅（路由表新增 `/admin`、`/admin/products`、`/admin/orders`、`/admin/users`）。
+  - `npm run test:integration` ✅ 5 files / 29 tests。
+  - E2E：`tests/e2e/admin-access.spec.ts` ✅ 3 passed；回归 `admin-access + auth + protected-routes + security` ✅ 21 passed。
+  - 清理回归 E2E 在 dev 分支产生的 6 个 `e2e-*` 测试账号（清理前确认订单数为 0）；清理后 `User=1`（admin）、`Product=12`、`Order=0`、`CartItem=0`。
+- 安全审查（高风险：权限/鉴权）：
+  - **入口隔离**：普通用户用户菜单不出现“后台管理”；`UserMenu` 仅在 `user.role === "ADMIN"` 时渲染入口。
+  - **页面隔离**：匿名访问 `/admin` 重定向 `/login?next=%2Fadmin`；普通用户直接访问 `/admin`、`/admin/products`、`/admin/orders`、`/admin/users` 均被服务端重定向回首页，页面不渲染后台导航或任何管理数据；布局与每个页面双重 `requireAdmin()`。
+  - **Action 隔离**：`requireAdminAction()` 匿名返回 `UNAUTHENTICATED`、非管理员（含小写 `admin`）返回 `FORBIDDEN`，仅精确 `ADMIN` 放行；角色来自数据库会话，不读取任何前端参数。当前尚无后台写 action；首个真实 action 在 M5-02 落地时补 E2E 构造请求拒绝用例（已记 BACKLOG）。
+  - **角色与种子**：`role` 仍为 Better Auth `input: false`，未开放管理员注册；`lib/seed-admin.ts` 默认拒绝逻辑未改动；测试中临时将用户设为 `ADMIN` 仅作用于 dev 分支并在 `finally` 精确删除。
+  - **信息泄露**：后台 `metadata.robots` 设为 `noindex`；未记录/输出任何密钥或 PII。
+- 验收：AAC-01 ✅（普通用户看不到后台入口；直接访问后台页面被服务端拒绝）；后台写操作的构造 action E2E 待 M5-02 首个真实 action 落地时补充。
+- 决策/风险：`app/admin/layout.tsx` 未知确切子路径，匿名统一以 `next=/admin` 跳转登录；个人资料/角色修改接口仍由认证端点白名单拒绝（M4-04），不存在自我提权路径。
+- 下一步：M5-02（未开始）。
+
+## 2026-12-18 · M5-02 后台商品列表 · 完成
+
+- 改动：
+  - 新增 [lib/admin-products.ts](lib/admin-products.ts)：后台商品列表参数解析（`q` 去空格并截断 50 字符、`status` 仅 ALL/ACTIVE/INACTIVE、`roast` 仅合法枚举、`page` 仅正整数）、`hasActiveAdminProductFilters`、`getAdminPagination`（每页 20 条，越界页码收敛到有效页）、`buildAdminProductsHref`。
+  - 重写 [app/admin/products/page.tsx](app/admin/products/page.tsx)：`requireAdmin()` 页面守卫；Prisma 按名称/产区大小写不敏感搜索、按上下架状态与烘焙度筛选、`updatedAt desc, slug asc` 排序分页；表格展示图、名称、产区、烘焙度、价格、库存、上下架状态、更新时间；筛选表单使用 URL 参数并在条件变化时通过 `key` 重新挂载以同步控件（重置后清空输入与选中态）；分页显示总数/区间与上一页/下一页并保留筛选条件；“新增商品”入口指向受保护的 `/admin/products/new`。
+  - 新增 [app/admin/products/new/page.tsx](app/admin/products/new/page.tsx) 占位页（`requireAdmin()`，提示 M5-03 接入，提供返回商品列表链接），避免“新增商品”入口 404。
+  - 测试：新增 [tests/unit/admin-products.test.ts](tests/unit/admin-products.test.ts)（参数解析、非法值回退、分页区间/越界收敛、链接生成）；新增 [tests/e2e/admin-products.spec.ts](tests/e2e/admin-products.spec.ts) 3 条用例（表格字段/种子商品/新增入口与平板桌面无溢出；名称与产区搜索、状态+烘焙度组合筛选、URL 持久化、重置与非法参数回退；临时 25 条已下架商品验证每页 20 条分页、翻页保留条件、越界页码收敛），测试内精确清理临时商品与临时管理员。
+  - 文档同步：README 路线图、BACKLOG（构造 action E2E 调整为 M5-03 首个真实写 action 时补）、CLAUDE.md（Current state 与 §9：M5-02 完成、下一步 M5-03）。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 16 files / 131 tests、`npm run build` ✅（路由表新增 `/admin/products/new`）。
+  - `npm run test:integration` ✅ 5 files / 29 tests。
+  - E2E：`admin-access.spec.ts + admin-products.spec.ts` ✅ 6 passed（其中新增 3 条全部通过）；测试结束 dev 分支保持 `User=1`（admin）、`Product=12`、`Order=0`、`CartItem=0`。
+- 安全审查（后台管理页面，按高风险权限边界复核）：
+  - 后台商品列表页与 `/admin/products/new` 均在首行调用 `requireAdmin()`；M5-01 的普通用户/匿名越权用例继续覆盖 `/admin/products` 重定向且不渲染后台内容。
+  - 列表仅做只读查询，未新增任何 Server Action/写路径；搜索全部经 Prisma 参数化查询，无 SQL 拼接；筛选/分页参数白名单校验并忽略非法值。
+  - 不展示管理员敏感信息之外的 PII；不查询/展示用户密码；无新增依赖、无 schema/迁移变更。
+  - 构造 action 越权 E2E 仍待 M5-03 首个后台写 action 落地时补充；`requireAdminAction` 单测已就绪。
+- 验收：AAC-02 列表部分 ✅（后台商品总览表格、名称/产区搜索、状态/烘焙度筛选、每页 20 条分页、新增入口）；AAC-02 完整验收待 M5-03 商品新增。
+- 决策/风险：
+  - 发现并修复客户端导航时非受控表单控件未随 URL 重置的问题：表单增加基于筛选条件的 `key`，重置筛选后控件回到默认值（测试覆盖）。
+  - 新增商品入口目前进入占位页，M5-03 将替换为真实表单。
+  - 默认按更新时间倒序；筛选条件与页码通过 URL 保留，越界页码收敛到末页而不重定向。
+  - 本次改动未提交 Git。
+- 下一步：M5-03（未开始）。
