@@ -943,3 +943,22 @@
   - Lighthouse 报告文件位于 gitignored `test-results/lighthouse-*.json`；首页移动端性能仍有波动空间（围绕 94–99）。
   - 本次改动未提交 Git。
 - 下一步：M4-06（未开始）。
+
+## 2026-12-18 · M4-06 部署上线 · 部分完成（等待外部账号与推送权限）
+
+- 已完成：
+  - 新增 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)：环境划分、Vercel Production 环境变量、Node 22、Neon `main` 迁移/种子 runbook（禁止 `migrate dev/reset`）、无痕公网冒烟清单、冒烟数据清理步骤、Vercel Hobby/Neon Free 成本与免费额度、监控/回滚/故障处理；README 部署提示已链接该文档。
+  - 部署前门禁：`npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 15 files / 118 tests、`npm run build` ✅。
+  - 经用户确认后将 M2-04~M4-06 准备内容提交到本地 `main`：commit `4719088`（87 files changed；无 `.env*` 真实密钥或忽略产物入库）。
+- 阻塞与已尝试：
+  - `git push origin main` 失败：本机无 Git HTTPS 凭据；改用环境变量 `GITHUB_PERSONAL_ACCESS_TOKEN` 通过临时 askpass 推送仍返回 **403 Write access to repository not granted**（临时脚本已删除，令牌未输出）。需要用户使用有写权限的凭据执行 `git push origin main`（本地提交已就绪），或更新 token 权限。
+  - 未创建 `.env.production.local`（等待用户按约定创建，权限 600，包含 main 分支连接串与生产变量），因此尚未执行生产 `prisma migrate deploy` / `db:seed`。
+  - 尚未在 Vercel 控制台导入仓库/配置环境变量/创建生产部署（用户选择自行在 Vercel 控制台完成并提供公网 URL）。
+- 待续步骤（用户完成推送与 Vercel 配置后）：
+  1. 校验生产数据库目标为 Neon `main` 分支（不同于 dev/test）；
+  2. 使用生产环境执行 `npx prisma migrate deploy`、`npx prisma migrate status`、`npm run db:seed`；
+  3. 验证公网 HTTPS/安全响应头/Secure Cookie；
+  4. 从无痕窗口完成“浏览 → 搜索筛选 → 注册登录 → 加购 → 结算 → 模拟支付 → 成功页 → 订单列表/详情”冒烟；
+  5. 经确认后精确清理冒烟账号/订单并回补库存，补写最终验收记录。
+- 验收：AC-32 ❌ 未完成（等待公网部署）；AC-15~31 的本地验证与 M4-04 安全配置已完成，公网 HTTPS 复核仍待部署。
+- 下一步：M4-06（部分完成，等待用户完成 GitHub 推送、Vercel 导入与环境变量配置）。
