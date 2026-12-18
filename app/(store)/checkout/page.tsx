@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth-guards";
 import { calculateCartSummary } from "@/lib/cart";
 import { getCartForUser } from "@/lib/cart-operations";
+import { isRemoteImageUrl } from "@/lib/images";
 import { formatPriceCents } from "@/lib/money";
 
 export const metadata: Metadata = {
@@ -85,6 +86,7 @@ export default async function CheckoutPage() {
                     height={56}
                     sizes="56px"
                     loading="lazy"
+                    unoptimized={isRemoteImageUrl(item.product.imageUrl)}
                     className="aspect-square shrink-0 rounded-lg border border-border/60 object-cover"
                   />
                   <div className="min-w-0 flex-1">

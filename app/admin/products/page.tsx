@@ -24,6 +24,7 @@ import {
   hasActiveAdminProductFilters,
   parseAdminProductFilters,
 } from "@/lib/admin-products";
+import { PRODUCT_SAVED_NOTICES } from "@/lib/admin-product-form";
 import { requireAdmin } from "@/lib/auth-guards";
 import {
   ROAST_LABELS,
@@ -31,6 +32,7 @@ import {
   type RoastLevel,
 } from "@/lib/constants";
 import { prisma } from "@/lib/db";
+import { isRemoteImageUrl } from "@/lib/images";
 import { formatPriceCents } from "@/lib/money";
 import { formatOrderDateTime } from "@/lib/orders";
 
@@ -46,7 +48,14 @@ export default async function AdminProductsPage({
 }: PageProps<"/admin/products">) {
   await requireAdmin();
 
-  const filters = parseAdminProductFilters(await searchParams);
+  const rawSearchParams = await searchParams;
+  const filters = parseAdminProductFilters(rawSearchParams);
+  const savedRaw = rawSearchParams.saved;
+  const savedKey = Array.isArray(savedRaw) ? savedRaw[0] : savedRaw;
+  const savedNotice =
+    savedKey === "created" || savedKey === "updated"
+      ? PRODUCT_SAVED_NOTICES[savedKey]
+      : null;
 
   const where = {
     ...(filters.status === "ACTIVE"
@@ -119,6 +128,15 @@ export default async function AdminProductsPage({
           </Link>
         </Button>
       </div>
+
+      {savedNotice ? (
+        <p
+          role="status"
+          className="mt-4 rounded-lg border border-border bg-secondary/60 px-4 py-2.5 text-sm text-secondary-foreground"
+        >
+          {savedNotice}
+        </p>
+      ) : null}
 
       <form
         key={`${filters.q}|${filters.status}|${filters.roast ?? ""}`}
@@ -234,6 +252,7 @@ export default async function AdminProductsPage({
                   <TableHead>库存</TableHead>
                   <TableHead>状态</TableHead>
                   <TableHead>更新时间</TableHead>
+                  <TableHead>操作</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -247,6 +266,7 @@ export default async function AdminProductsPage({
                         height={48}
                         sizes="48px"
                         loading="lazy"
+                        unoptimized={isRemoteImageUrl(product.imageUrl)}
                         className="size-12 rounded-lg border border-border/60 object-cover"
                       />
                     </TableCell>
@@ -270,6 +290,16 @@ export default async function AdminProductsPage({
                     </TableCell>
                     <TableCell className="text-muted-foreground tabular-nums">
                       {formatOrderDateTime(product.updatedAt)}
+                    </TableCell>
+                    <TableCell>
+                      <Button asChild variant="outline" size="sm">
+                        <Link
+                          href={`/admin/products/${product.id}/edit`}
+                          aria-label={`编辑 ${product.name}`}
+                        >
+                          编辑
+                        </Link>
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}

@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.mts",
     "test:e2e": "playwright test",
+    "test:e2e:catalog": "playwright test --config=playwright.catalog.config.ts",
     "test:e2e:matrix": "playwright test --config=playwright.matrix.config.ts",
     "test:e2e:install": "playwright install chromium",
     "postinstall": "prisma generate",

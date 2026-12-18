@@ -171,6 +171,7 @@ test.describe("后台商品列表（M5-02）", () => {
         "库存",
         "状态",
         "更新时间",
+        "操作",
       ]);
 
       const row = page.getByRole("row", {
@@ -186,6 +187,11 @@ test.describe("后台商品列表（M5-02）", () => {
       await expect(row).toContainText("24");
       await expect(row).toContainText("已上架");
       await expect(row).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+      await expect(
+        row.getByRole("link", {
+          name: "编辑 埃塞俄比亚 耶加雪菲 水洗",
+        }),
+      ).toHaveAttribute("href", /^\/admin\/products\/[^/]+\/edit$/);
 
       // 平板与桌面宽度下页面无横向溢出（表格容器内部可滚动）。
       for (const width of [768, 1024, 1440]) {
@@ -206,7 +212,7 @@ test.describe("后台商品列表（M5-02）", () => {
       await expect(
         page.getByRole("heading", { level: 1, name: "新增商品" }),
       ).toBeVisible();
-      await page.getByRole("link", { name: "返回商品列表" }).click();
+      await page.getByRole("link", { name: "取消" }).click();
       await expect(page).toHaveURL(`${BASE_URL}/admin/products`);
     } finally {
       await deleteTestUser(sql, userId);

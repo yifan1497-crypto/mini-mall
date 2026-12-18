@@ -13,6 +13,7 @@ import {
 } from "@/lib/cart";
 import { getCartForUser } from "@/lib/cart-operations";
 import { getCheckoutNoticeMessage } from "@/lib/checkout-validation";
+import { isRemoteImageUrl } from "@/lib/images";
 import { formatPriceCents } from "@/lib/money";
 
 export const metadata: Metadata = {
@@ -106,6 +107,7 @@ export default async function CartPage({
                           height={96}
                           sizes="96px"
                           loading="lazy"
+                          unoptimized={isRemoteImageUrl(item.product.imageUrl)}
                           className="aspect-square object-cover"
                         />
                       </Link>

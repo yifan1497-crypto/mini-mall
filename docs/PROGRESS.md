@@ -1076,3 +1076,31 @@
   - 默认按更新时间倒序；筛选条件与页码通过 URL 保留，越界页码收敛到末页而不重定向。
   - 本次改动未提交 Git。
 - 下一步：M5-03（未开始）。
+
+## 2026-12-18 · M5-03 商品新增/编辑 · 完成
+
+- 改动：
+  - 新增 [lib/admin-product-form.ts](lib/admin-product-form.ts)：Zod 表单 schema 与纯函数——名称 2~60、slug 2~80（小写字母/数字/单连字符）、产区 2~30、处理法/烘焙度枚举、风味标签中英文逗号分隔 1~8 个/单个 ≤20/去重、规格 1~5000 克、价格元→分字符串精确换算（>0、最多两位小数、≤99999.99 元）、库存 0~99999、简介 5~500、主图内置路径或 https URL（拒绝 http/javascript/data/带凭据/空白）；字段级中文错误与输入回填；默认值与商品记录转表单值。
+  - 新增 [lib/images.ts](lib/images.ts) `isRemoteImageUrl`，并在商品卡片/详情、购物车、结算、订单列表/详情、后台商品表的 `<Image>` 对远程地址使用 `unoptimized`，避免修改 `next.config.ts` 远程域名白名单或让图片优化器抓取外部地址。
+  - 新增 [lib/admin-product-operations.ts](lib/admin-product-operations.ts)：创建/更新商品（slug 唯一冲突 P2002 转为字段错误、更新先查存在性、P2025 返回明确错误、返回 previousSlug 以便刷新旧详情路径），只改 Product 表不影响历史订单快照。
+  - 新增 [app/admin/products/actions.ts](app/admin/products/actions.ts)：`createProductAction`/`updateProductAction` 首行调用 `requireAdminAction()`，失败返回“无权限执行该操作。”且不写库；校验失败返回字段错误；成功后 `revalidatePath` 刷新商城/详情/后台并重定向 `/admin/products?saved=created|updated`。
+  - 新增 [components/admin/product-form.tsx](components/admin/product-form.tsx)（客户端 `useActionState` 表单，含全部字段、内置素材 `datalist`、字段级错误、提交禁用）；重写 `/admin/products/new` 为新增表单；新增 [app/admin/products/[id]/edit/page.tsx](app/admin/products/[id]/edit/page.tsx)（`requireAdmin`、不存在 404）；后台商品列表新增“操作 → 编辑”列与保存成功提示。
+  - 测试：新增 [tests/unit/admin-product-form.test.ts](tests/unit/admin-product-form.test.ts)（价格换算/标签/图片 URL/字段边界/默认值与回填）；新增 [tests/integration/admin-products.test.ts](tests/integration/admin-products.test.ts)（创建、重复 slug 拒绝、更新与不存在错误、编辑不影响历史订单快照）；新增 [tests/e2e-catalog/admin-product-form.spec.ts](tests/e2e-catalog/admin-product-form.spec.ts) 2 条 E2E（空/非法表单不写库 → 合法创建并在商城列表/详情可见 → 编辑价格/库存/名称后商城同步 → 重复 slug 被拒；捕获管理员表单真实 Server Action 请求并在匿名/普通用户上下文重放，均返回无权限提示且不写库）。会新增/启用商品的 E2E 使用独立 [playwright.catalog.config.ts](playwright.catalog.config.ts) 与 `npm run test:e2e:catalog`，避免与默认 12 款种子商品 E2E 并行互相干扰；更新 M5-02 列表表头/新增页链接断言。
+  - 文档同步：README（脚本、路线图）、BACKLOG（M5-01 遗留已完成）、CLAUDE.md（Current state 与 §9：M5-03 完成、下一步 M5-04）。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 17 files / 144 tests、`npm run build` ✅（新增 `/admin/products/[id]/edit`）。
+  - `npm run test:integration` ✅ 6 files / 33 tests。
+  - E2E：`npm run test:e2e` ✅ 98 passed（期间一次 M4-02 加载状态用例偶发超时，单独复跑通过后全量复跑 98/98 通过）；`npm run test:e2e:catalog` ✅ 2 passed。
+  - 清理 dev 分支 E2E 残留（经用户授权）：126 个 `e2e-*` 测试账号及 20 条购物车项（确认订单 0、e2e 商品 0）；清理后 `User=1`（admin）、`Product=12`、`Order=0`、`CartItem=0`、`Session=0`、`Account=1`。
+- 安全审查（高风险：后台写操作与权限）：
+  - **Action 鉴权**：两个 action 第一行调用 `requireAdminAction()`；E2E 捕获管理员表单真实 Server Action 请求（含 `Next-Action` 与 multipart 载荷），移除管理员 Cookie 后在**匿名**与**普通用户**上下文重放创建/更新请求，响应均包含“无权限执行该操作。”且数据库中无新商品、临时商品字段不变。
+  - **输入校验**：所有字段服务端 Zod 校验；价格用字符串换算避免浮点误差；拒绝负库存/非整数/超长/非法 slug/危险图片协议；slug 唯一冲突由数据库约束兜底并返回字段错误；不信任前端角色/用户输入。
+  - **数据边界**：更新仅写 Product 表，集成测试验证历史订单项快照与订单金额不变；未改 schema/迁移；未新增依赖；未输出密钥。
+  - **图片 URL**：仅允许 12 张内置素材路径或 https URL；外部地址 `<Image unoptimized>` 由浏览器直接加载，避免 Next 图片优化器抓取任意地址（无 remotePatterns 放宽）。
+- 验收：AAC-02 ✅（管理员可创建商品，必填/价格/库存校验生效；上架后顾客端列表与详情可见；可编辑并即时同步）。
+- 决策/风险：
+  - 编辑页可调整上下架/精选字段（M5-03 交付字段范围）；二次确认与删除限制在 M5-04 实现。
+  - 会临时启用商品的 E2E 独立为 `test:e2e:catalog`，默认 E2E 仍假定 12 款种子商品。
+  - 捕获并中止管理员请求会在测试浏览器控制台产生 `Failed to fetch` 日志，属预期拦截行为。
+  - 本次改动未提交 Git。
+- 下一步：M5-04（未开始）。

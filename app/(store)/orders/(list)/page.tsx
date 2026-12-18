@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth-guards";
+import { isRemoteImageUrl } from "@/lib/images";
 import { formatPriceCents } from "@/lib/money";
 import { getOrdersForUser } from "@/lib/order-queries";
 import { formatOrderDateTime, getOrderStatusLabel } from "@/lib/orders";
@@ -83,6 +84,7 @@ export default async function OrdersPage() {
                                 height={48}
                                 sizes="48px"
                                 loading="lazy"
+                                unoptimized={isRemoteImageUrl(item.imageUrl)}
                                 className="aspect-square rounded-lg border border-border/60 object-cover"
                               />
                             ))}

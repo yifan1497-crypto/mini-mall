@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { Card } from "@/components/ui/card";
+import { isRemoteImageUrl } from "@/lib/images";
 import { formatPriceCents } from "@/lib/money";
 import {
   formatOrderDateTime,
@@ -53,6 +54,7 @@ export function OrderDetails({ order }: { order: OrderDetailsData }) {
                   height={64}
                   sizes="64px"
                   loading="lazy"
+                  unoptimized={isRemoteImageUrl(item.imageUrl)}
                   className="aspect-square shrink-0 rounded-lg border border-border/60 object-cover"
                 />
                 <div className="min-w-0 flex-1">

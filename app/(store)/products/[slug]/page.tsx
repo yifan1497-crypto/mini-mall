@@ -8,6 +8,7 @@ import { AddToCartForm } from "@/components/store/add-to-cart-form";
 import { Badge } from "@/components/ui/badge";
 import { PROCESS_LABELS, ROAST_LABELS } from "@/lib/constants";
 import { prisma } from "@/lib/db";
+import { isRemoteImageUrl } from "@/lib/images";
 import { formatPriceCents } from "@/lib/money";
 import { getMaxQuantity, getStockLabel, getStockStatus } from "@/lib/stock";
 
@@ -93,6 +94,7 @@ export default async function ProductDetailPage({
             sizes="(min-width: 1152px) 540px, (min-width: 768px) 50vw, 100vw"
             loading="eager"
             fetchPriority="high"
+            unoptimized={isRemoteImageUrl(product.imageUrl)}
             className="aspect-square w-full object-cover"
           />
         </div>

@@ -43,6 +43,7 @@ npm run dev
 | `npm run test:watch` | Vitest 监听模式 |
 | `npm run test:integration` | 运行集成测试（只连 Neon `test` 分支） |
 | `npm run test:e2e` | 运行 Playwright E2E（Chromium，自动启动 dev server） |
+| `npm run test:e2e:catalog` | 运行会临时新增/启用商品的 E2E（M5-03+，与商城 12 款种子用例分开避免并行干扰） |
 | `npm run test:e2e:matrix` | 运行 AC-29 浏览器矩阵冒烟（需先安装 chromium / firefox / webkit） |
 | `npm run test:e2e:install` | 安装 Playwright Chromium（矩阵另需 `npx playwright install firefox webkit`） |
 | `npm run db:migrate` | 创建/应用开发数据库迁移 |
@@ -135,6 +136,7 @@ docs/           需求、架构与任务文档
 - [x] M4-07 E2E 与最终验收（AC-01~32 见 `docs/MVP-ACCEPTANCE.md`）
 - [x] M5-01 管理员角色与后台骨架
 - [x] M5-02 后台商品列表
+- [x] M5-03 商品新增/编辑
 
 ## 部署提示
 
