@@ -962,3 +962,24 @@
   5. 经确认后精确清理冒烟账号/订单并回补库存，补写最终验收记录。
 - 验收：AC-32 ❌ 未完成（等待公网部署）；AC-15~31 的本地验证与 M4-04 安全配置已完成，公网 HTTPS 复核仍待部署。
 - 下一步：M4-06（部分完成，等待用户完成 GitHub 推送、Vercel 导入与环境变量配置）。
+
+## 2026-12-18 · M4-06 部署上线 · 完成
+
+- 改动/部署：
+  - 公网地址 `https://mini-mall-siis.vercel.app/`（Vercel Production 来自 GitHub `main`）；用户已在 Vercel 更新生产环境变量（https `BETTER_AUTH_URL`、32 字节随机 `BETTER_AUTH_SECRET`、Neon `main` 连接串）并重新部署。
+  - 本地 `.env.production.local`（权限 600，已 gitignore）补齐合规 `BETTER_AUTH_SECRET`、非示例域名 `SEED_ADMIN_EMAIL` 与满足 8~64 位规则的 `SEED_ADMIN_PASSWORD`。
+  - 生产 Neon `main` 分支（`br-crimson-resonance-bi4d8t1w`，项目 `long-sunset-59985104`，库 `neondb`）完成迁移与种子。
+- 验证：
+  - 只读身份复核：`current_database()=neondb`、`neon.branch_id=br-crimson-resonance-bi4d8t1w`、初始 0 张表，与 dev/test 主机不同。
+  - 迁移：本机 5432 不可达（Clash 逐个探测 56 个节点均在 Postgres 握手前断开，`prisma migrate deploy/status` 报 P1001）；经用户授权改走 Neon WebSocket（443）单事务应用 `20261211134858_init`、`20261211135026_user_email_lower_unique`，并按 Prisma `_prisma_migrations` 表结构与 SHA-256 checksum 写入两条已完成迁移记录（`applied_steps_count=1`）。核验 10 张业务表 + `_prisma_migrations`、`User_email_lower_key` 索引与迁移记录均存在。
+  - 种子：`prisma/seed.ts` 在导出生产变量后执行成功；核验 Product 12 条（全部 `isActive`，1 条库存 0，库存 0~40）、User 1 个 `role=ADMIN`（`emailVerified=false`）、Session/Order/CartItem 均为 0。
+  - 公网只读检查：HTTPS 200；HSTS、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy` 生效且无 `X-Powered-By`；错误凭据登录返回 `401 INVALID_EMAIL_OR_PASSWORD`；`/products` 展示 12 款商品。
+  - 无痕公网冒烟（Playwright，360/1024）：首页品牌区与 4 款精选、360 无横向滚动；列表 12 款；云南+浅烘筛选 1 款、清除恢复 12 款；售罄按钮禁用；注册自动登录；会话 Cookie `__Secure-better-auth.session_token`（HttpOnly/Secure/SameSite=Lax）；登出清除 Cookie；未登录加购跳 `/login?next=/products/guatemala-antigua-washed`、登录回原页不自动加购；加购 2 件角标 2；购物车 ¥98.00；结算提交与模拟支付弹窗 ¥98.00；成功页订单号 `MM202612180001`、快照/金额/收货信息/待发货/角标 0；刷新不重复下单（DB 仅 1 单、库存 15→13、购物车清空）；订单详情与订单列表正确；匿名访问 `/orders` 跳登录；无页面错误。
+  - 冒烟清理（用户授权）：按已验证 ID 精确删除本次冒烟账号、订单、订单项、购物车、会话、Account 记录，并回补 `guatemala-antigua-washed` 库存 13→15；清理后 User=1（ADMIN）、Account=1、Order/OrderItem/CartItem/Session=0。
+- 安全审查：
+  - 生产库目标已确认与 dev/test 隔离；生产仅执行向前迁移与幂等种子，未运行 `migrate dev/reset`。
+  - 冒烟覆盖 HTTPS、安全响应头、Secure/HttpOnly/SameSite Cookie、未登录受保护路由跳转、登录不自动加购、错误凭据统一提示不泄露账号存在性。
+  - 残余风险：本机 5432 仍不可达，后续本地 `prisma migrate status/deploy` 仍需可用代理节点或 Neon WebSocket 方式；迁移记录按 Prisma 格式写入，但尚未用 CLI 复核。`SEED_ADMIN_PASSWORD` 为 8 位（规则下限），建议后续轮换更强密码；管理员 `emailVerified=false`（当前关闭邮箱验证）；Vercel Preview 的 `BETTER_AUTH_TRUSTED_ORIGINS` 未配置（未启用 Preview 认证）。
+- 验收：AC-32 ✅ 公网链接可访问，并由无痕上下文完成浏览 → 搜索筛选 → 注册登录 → 加购 → 结算 → 模拟支付 → 成功页 → 订单列表/详情的完整流程；AC-15~31 公网复核通过；M4-06 完成。
+- 决策/风险：Clash 节点探测后已恢复原全局节点（东京05）；未修改项目源码；`.env.production.local` 未入库。
+- 下一步：M4-07（未开始）。

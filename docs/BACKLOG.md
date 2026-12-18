@@ -53,11 +53,11 @@
 
 ## M4-06 部署上线
 
-- [ ] 生产 `BETTER_AUTH_URL` 必须为 `https://`（M4-04 已在 Vercel 生产环境对非 https 显式报错，并依据 https 启用 `useSecureCookies`）；部署时仍需在 Vercel 环境变量中正确配置并复核 `__Secure-` Cookie。
+- [x] 生产 `BETTER_AUTH_URL` 必须为 `https://`（M4-04 已在 Vercel 生产环境对非 https 显式报错，并依据 https 启用 `useSecureCookies`）；2026-12-18 已在 Vercel Production 配置为公网 https 域名并复核 `__Secure-better-auth.session_token` 带 Secure/HttpOnly/SameSite=Lax。
 - [ ] Vercel Preview 的动态域名通过 `BETTER_AUTH_TRUSTED_ORIGINS` 配置（M4-04 已支持逗号分隔合法 origin），部署时补充环境变量，否则预览环境认证 POST 会被 403。
-- [ ] 将 `SEED_ADMIN_EMAIL` 从 `.env.example` 的示例地址改为真实管理员邮箱；该地址不是密钥，但示例域名不适合生产。
+- [x] 将 `SEED_ADMIN_EMAIL` 从 `.env.example` 的示例地址改为真实管理员邮箱；该地址不是密钥，但示例域名不适合生产。（生产 `.env.production.local` 已使用非示例域名；`.env.example` 保留占位示例。）
 - [ ] 决定管理员 `emailVerified` 策略；当前关闭邮箱验证，管理员为 `false`，未来启用验证需迁移为已验证。
-- [ ] 在 Vercel 环境变量中配置轮换后的 `BETTER_AUTH_SECRET` 与 `SEED_ADMIN_PASSWORD`，绝不提交到 Git。
+- [x] 在 Vercel 环境变量中配置轮换后的 `BETTER_AUTH_SECRET` 与 `SEED_ADMIN_PASSWORD`，绝不提交到 Git。（2026-12-18 已配置并重新部署；本地生产种子使用合规凭据，未入库。）
 
 ## M5-01 管理员角色与后台骨架
 
