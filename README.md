@@ -42,8 +42,9 @@ npm run dev
 | `npm test` | 运行 Vitest 单元测试 |
 | `npm run test:watch` | Vitest 监听模式 |
 | `npm run test:integration` | 运行集成测试（只连 Neon `test` 分支） |
-| `npm run test:e2e` | 运行 Playwright E2E（自动启动 dev server） |
-| `npm run test:e2e:install` | 安装 Playwright Chromium |
+| `npm run test:e2e` | 运行 Playwright E2E（Chromium，自动启动 dev server） |
+| `npm run test:e2e:matrix` | 运行 AC-29 浏览器矩阵冒烟（需先安装 chromium / firefox / webkit） |
+| `npm run test:e2e:install` | 安装 Playwright Chromium（矩阵另需 `npx playwright install firefox webkit`） |
 | `npm run db:migrate` | 创建/应用开发数据库迁移 |
 | `npm run db:migrate:test` | 对独立 `test` 分支应用迁移（不重置数据） |
 | `npm run db:seed` | 运行开发环境种子脚本 |
@@ -130,6 +131,8 @@ docs/           需求、架构与任务文档
 - [x] M4-03 无障碍基础
 - [x] M4-04 安全加固
 - [x] M4-05 性能与图片优化
+- [x] M4-06 部署上线
+- [x] M4-07 E2E 与最终验收（AC-01~32 见 `docs/MVP-ACCEPTANCE.md`）
 
 ## 部署提示
 

@@ -983,3 +983,47 @@
 - 验收：AC-32 ✅ 公网链接可访问，并由无痕上下文完成浏览 → 搜索筛选 → 注册登录 → 加购 → 结算 → 模拟支付 → 成功页 → 订单列表/详情的完整流程；AC-15~31 公网复核通过；M4-06 完成。
 - 决策/风险：Clash 节点探测后已恢复原全局节点（东京05）；未修改项目源码；`.env.production.local` 未入库。
 - 下一步：M4-07（未开始）。
+
+## 2026-12-18 · M4-07 E2E 与最终验收 · 部分完成（阻塞：本地/测试 Neon 凭据失效）
+
+- 已完成：
+  - 新增 [tests/e2e/mvp-acceptance.spec.ts](tests/e2e/mvp-acceptance.spec.ts)：AC-09 会话过期后受保护页重新登录并按 `next` 返回；AC-22 临时商品被改价/下架后历史订单快照与金额不变（含顾客端无取消入口，测试后精确清理）。
+  - 新增浏览器矩阵配置 [playwright.matrix.config.ts](playwright.matrix.config.ts) 与主流程冒烟 [tests/e2e/matrix/mvp-matrix.spec.ts](tests/e2e/matrix/mvp-matrix.spec.ts)：Chromium 桌面、Firefox 桌面、WebKit 桌面、Pixel 7（Android Chrome）、iPhone 13（iOS Safari）五项目覆盖 AC-29 主流程（首页 → 搜索 → 详情 → 注册 → 加购 → 结算 → 模拟支付 → 失败快照/下架验证 → 订单详情/列表）；默认配置通过 `testIgnore` 排除矩阵测试，`package.json` 增加 `test:e2e:matrix` 脚本。
+  - 经用户批准执行 `playwright install firefox webkit`，浏览器已安装到 `~/.cache/ms-playwright`（firefox-1586、webkit-2405，另含既有 chromium-1259）。
+  - 门禁：`npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 15 files / 118 tests、`npm run build` ✅。
+  - 公网只读复测（`https://mini-mall-siis.vercel.app/`）：`/`、`/products`、商品详情、`/about`、`/privacy` 200，未知路径 404；HSTS、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy` 生效且无 `X-Powered-By`；错误凭据登录 401 统一提示；`/products` 含 12 款商品；`/orders` 服务端返回 `NEXT_REDIRECT` 到 `/login?next=%2Forders`（流式响应状态码 200，浏览器跳转正常）。未写入生产库。
+- 阻塞与已尝试：
+  - `npm run test:integration` 失败：`password authentication failed for user 'neondb_owner'`（5 个测试文件均跳过，setup 连接校验失败）。
+  - E2E 启动 dev server 后首页查询报 Prisma `P1000 AuthenticationFailed`，新测试在注册前即失败。
+  - 用 `@neondatabase/serverless` 分别连接 `.env.local`（pooled/unpooled）与 `.env.test.local`（pooled/unpooled）均返回 `password authentication failed for user 'neondb_owner'`。`.env.local`、`.env.test.local` 权限仍为 600 且本次未改动；推断 Neon dev/test 分支连接串密码已失效/被轮换（生产环境经公网仍正常）。
+  - 未修改任何 env 文件，等待用户自行更新 `.env.local` 与 `.env.test.local` 为当前有效的 Neon dev/test 分支连接串后继续。
+- 验收：AC-29/AC-22/AC-09 新用例待 DB 恢复后运行；AC-01~32 逐条清单文档待完成；M4-07 未完成。
+- 下一步：M4-07（部分完成，等待更新本地/测试数据库凭据）。
+
+## 2026-12-18 · M4-07 E2E 与最终验收 · 完成
+
+- 改动：
+  - 新增 [docs/MVP-ACCEPTANCE.md](docs/MVP-ACCEPTANCE.md)：AC-01~32 逐条验收清单、命令结果、残余风险与说明。
+  - [tests/e2e/mvp-acceptance.spec.ts](tests/e2e/mvp-acceptance.spec.ts) 新增 AC-09 会话过期重登与 AC-22 订单快照不变用例；矩阵用例昵称截断至 20 字符以满足注册校验。
+  - 新增 [playwright.matrix.config.ts](playwright.matrix.config.ts) 与 [tests/e2e/matrix/mvp-matrix.spec.ts](tests/e2e/matrix/mvp-matrix.spec.ts)，`package.json` 增加 `test:e2e:matrix`，默认 `playwright.config.ts` 通过 `testIgnore` 排除矩阵目录。
+  - 文档同步：README（脚本表、路线图 M4-06/M4-07）、BACKLOG（M4-07 遗留）、CLAUDE.md（Current state 与 §9 更新为 M4 完成、下一步 M5-01）。
+- 验证（Node 22.24.0）：
+  - 经用户更新 Neon dev/test 分支连接串后恢复连通；按用户授权仅修改 `.env.test.local` 的 `TEST_DATABASE_BRANCH_ID` 为新 test 分支 ID `br-cool-haze-binlia4e`（权限保持 600；dev/test 实际分支分别为 `br-noisy-base-bifxbarn` / `br-cool-haze-binlia4e`，隔离且各有 11 张表/12 款商品/1 个管理员）。
+  - `npm run test:integration` ✅ 5 files / 29 tests。
+  - `./node_modules/.bin/playwright test tests/e2e/mvp-acceptance.spec.ts` ✅ 2/2。
+  - `npm run test:e2e` ✅ 92 passed（首次运行有 1 个购物车并发用例 30s 超时，单测复跑通过后全量重跑 92/92 通过）。
+  - 经用户批准安装 Firefox/WebKit 浏览器与系统库 `libevent-2.1-7t64`、`libavif16`、`libmanette-0.2-0` 后，`npm run test:e2e:matrix` ✅ 5/5（chromium-desktop、firefox-desktop、webkit-desktop、android-chrome、ios-safari）。
+  - 公网只读复测：见 M4-07 部分完成条目及 `docs/MVP-ACCEPTANCE.md` §1。
+  - 经用户授权清理 dev 分支 63 个 `e2e-*` 测试账号及其关联会话/购物车/账号记录（清理前确认这些用户订单数为 0）；清理后 `User=1`（admin）、`Product=12`、`Order=0`、`CartItem=0`、`Session=0`、`Account=1`。
+- 安全审查（最终验收，含验收回归）：
+  - 测试/清理仅作用于 dev 分支与受守卫 test 分支；未写入生产数据库，未打印或提交任何密钥；`.env*` 真实文件均保持 gitignored。
+  - 浏览器矩阵覆盖了未登录跳转、注册自动登录、加购、结算、模拟支付、订单越权隔离（已有用例）以及商品编辑/下架后的快照不变性（AC-22）。
+- 验收：
+  - AC-01~32 全部通过并逐条记录于 `docs/MVP-ACCEPTANCE.md`：AC-01~08 ✅、AC-09 ✅、AC-10~14 ✅、AC-15~21 ✅、AC-22 ✅、AC-23~28 ✅、AC-29 ✅、AC-30~31 ✅、AC-32 ✅。
+- 决策/风险：
+  - AC-29 为 Playwright 引擎/设备模拟（未在真实 Edge/macOS Safari/iOS/Android 真机点检），已记入 ACCEPTANCE 与 BACKLOG。
+  - AC-22 以数据库更新模拟 M5 后台操作，M5-04 后补真实后台回归（已记 BACKLOG）。
+  - 公网完整下单证据沿用 M4-06；M4-07 按用户选择仅做只读公网复测。
+  - E2E 会残留 `e2e-*` 测试用户（本次已手动清理），清理钩子记入 BACKLOG。
+  - 本次改动未提交 Git（工作区含 M4-07 新文件与文档修改）。
+- 下一步：M5-01（未开始）。

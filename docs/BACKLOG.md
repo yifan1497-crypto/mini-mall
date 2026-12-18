@@ -117,3 +117,10 @@
 - [ ] 若商品规模明显增长，评估为商品列表排序补充 `Product (isActive, createdAt, slug)` 索引（当前 12 款商品且内存筛选，无需新增迁移）；当前 `isActive+roast/origin/priceCents` 索引已存在并由集成测试验证。
 - [ ] 中文 Web 字体已改为系统 CJK 字体栈以消除 2MB+ 字体加载；若未来品牌需要自定义中文字体，应先评估按需子集化/仅首屏字符子集方案再引入。
 - [ ] 首页移动端 Lighthouse 性能 94（LCP 约 3.0s，接近 3 秒目标值）；如后续引入新组件需继续保持字体/首屏图片预算。
+
+## M4-07 遗留
+
+- [ ] 浏览器矩阵目前覆盖 Playwright 的 Chromium/Firefox/WebKit 引擎与 Pixel 7/iPhone 13 设备模拟；未在真实 Edge、macOS Safari、iOS/Android 真机手工复测，上线宣传前可补一次真机点检。
+- [ ] E2E 用例默认在 dev 分支创建 `e2e-*` 测试账号且不自动清理；后续可为 E2E 增加统一清理钩子或独立测试分支。
+- [ ] M5 实现真实商品编辑/下架后，用后台操作补一条 AC-22 快照不变回归测试。
+- [ ] Linux 上运行 WebKit 矩阵项目需要系统依赖（Ubuntu 26.04：`libevent-2.1-7t64 libavif16 libmanette-0.2-0`），可在 README/CI 文档中补充。
