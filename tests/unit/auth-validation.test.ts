@@ -27,15 +27,39 @@ describe("resolveAuthSecret", () => {
 });
 
 describe("isForbiddenAuthPath", () => {
-  it("拒绝 update-user 及其子路径", () => {
-    expect(isForbiddenAuthPath("/update-user")).toBe(true);
-    expect(isForbiddenAuthPath("/update-user/avatar")).toBe(true);
+  it("只放行注册、登录、登出与读取会话白名单端点", () => {
+    for (const allowed of [
+      "/sign-up/email",
+      "/sign-in/email",
+      "/sign-out",
+      "/get-session",
+      "/get-session?x=1",
+    ]) {
+      expect(isForbiddenAuthPath(allowed), allowed).toBe(false);
+    }
   });
 
-  it("不影响其他端点与相似前缀", () => {
-    expect(isForbiddenAuthPath("/sign-up/email")).toBe(false);
-    expect(isForbiddenAuthPath("/update-userx")).toBe(false);
-    expect(isForbiddenAuthPath("/update-session")).toBe(false);
+  it("拒绝资料编辑与其他账号管理端点", () => {
+    for (const blocked of [
+      "/update-user",
+      "/update-user/avatar",
+      "/change-password",
+      "/change-email",
+      "/delete-user",
+      "/delete-user/callback",
+      "/request-password-reset",
+      "/reset-password",
+      "/send-verification-email",
+      "/verify-email",
+      "/list-sessions",
+      "/revoke-session",
+      "/revoke-sessions",
+      "/list-accounts",
+      "/update-session",
+      "/",
+    ]) {
+      expect(isForbiddenAuthPath(blocked), blocked).toBe(true);
+    }
   });
 });
 
@@ -98,27 +122,33 @@ describe("validateSignUpPayload", () => {
 });
 
 describe("decideAuthRequest（before-hook 决策）", () => {
-  it("在 hook 层拒绝 update-user 及其子路径", () => {
-    expect(decideAuthRequest("/update-user", { name: "张三" })).toEqual({
-      action: "forbidden",
-      message: "MVP 不开放资料编辑。",
-    });
-    expect(decideAuthRequest("/update-user/avatar", {})).toEqual({
-      action: "forbidden",
-      message: "MVP 不开放资料编辑。",
-    });
+  it("在 hook 层拒绝白名单之外的账号端点", () => {
+    for (const blocked of [
+      "/update-user",
+      "/update-user/avatar",
+      "/change-password",
+      "/change-email",
+      "/delete-user",
+      "/reset-password",
+    ]) {
+      expect(decideAuthRequest(blocked, {}), blocked).toEqual({
+        action: "forbidden",
+        message: "MVP 不开放该账号功能。",
+      });
+    }
   });
 
-  it("放行其他端点与相似前缀", () => {
-    expect(decideAuthRequest("/sign-in/email", {})).toEqual({
-      action: "pass",
-    });
-    expect(decideAuthRequest("/update-userx", {})).toEqual({
-      action: "pass",
-    });
-    expect(decideAuthRequest("/update-session", {})).toEqual({
-      action: "pass",
-    });
+  it("放行白名单端点", () => {
+    for (const allowed of [
+      "/sign-up/email",
+      "/sign-in/email",
+      "/sign-out",
+      "/get-session",
+    ]) {
+      expect(decideAuthRequest(allowed, {}), allowed).toEqual({
+        action: "pass",
+      });
+    }
   });
 
   it("注册字段非法时返回 reject", () => {

@@ -93,7 +93,7 @@ test.describe("静态页、404 与页脚（M1-06）", () => {
     await expect(page.getByRole("link", { name: "浏览咖啡豆" })).toBeVisible();
   });
 
-  for (const width of [360, 768, 1024]) {
+  for (const width of [360, 768, 1024, 1440]) {
     test(`宽度 ${width} 下静态页与 404 无横向滚动`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
 

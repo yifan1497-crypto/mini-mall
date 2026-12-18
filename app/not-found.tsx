@@ -8,7 +8,7 @@ export default function NotFound() {
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteHeader />
-      <main id="main-content" className="flex flex-1 items-center">
+      <main id="main-content" tabIndex={-1} className="flex flex-1 items-center outline-none">
         <section
           aria-labelledby="not-found-heading"
           className="mx-auto flex w-full max-w-6xl flex-col items-center px-gutter py-section text-center"

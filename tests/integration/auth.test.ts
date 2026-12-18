@@ -177,4 +177,45 @@ describe("登录会话与过期（M2-02）", () => {
     });
     expect(expired).toBeNull();
   });
+
+describe("安全加固（M4-04）", () => {
+  it("密码以哈希形式存储，会话响应不暴露密码且 Cookie 带安全属性", async () => {
+    const email = testEmail("password-hash");
+    const password = "password123";
+    const signUpResponse = await signUp({
+      name: "密码安全测试",
+      email,
+      password,
+    });
+
+    expect(signUpResponse.user).not.toHaveProperty("password");
+
+    const account = await prisma.account.findFirst({
+      where: { userId: signUpResponse.user.id },
+      select: { password: true },
+    });
+    expect(account?.password).toBeTruthy();
+    expect(account?.password).not.toBe(password);
+    expect(account?.password).not.toContain(password);
+    expect(account?.password!.length).toBeGreaterThanOrEqual(64);
+
+    const { headers, response } = await auth.api.signInEmail({
+      body: { email, password },
+      returnHeaders: true,
+    });
+    expect(response.user).not.toHaveProperty("password");
+
+    const setCookie = headers.get("set-cookie");
+    expect(setCookie).toBeTruthy();
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toMatch(/SameSite=Lax/i);
+    // 本地测试使用 http://localhost，显式配置应关闭 Secure，保证本地可登录。
+    expect(setCookie).not.toMatch(/;\s*Secure\b/i);
+
+    const session = await auth.api.getSession({
+      headers: new Headers({ cookie: setCookie!.split(";")[0] }),
+    });
+    expect(session?.user).not.toHaveProperty("password");
+  });
+});
 });

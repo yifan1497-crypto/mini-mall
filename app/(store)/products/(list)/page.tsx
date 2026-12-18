@@ -62,15 +62,22 @@ export default async function ProductsPage({
 
       {products.length > 0 ? (
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {products.map((product) => (
-            <ProductCard key={product.slug} product={product} headingLevel={2} />
+          {products.map((product, index) => (
+            <ProductCard
+              key={product.slug}
+              product={product}
+              headingLevel={2}
+              priority={index === 0}
+            />
           ))}
         </div>
       ) : isFiltered ? (
         <div className="mt-8 rounded-xl border border-dashed border-border px-6 py-12 text-center">
           <p className="text-muted-foreground">没有找到符合条件的咖啡豆。</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            试试更换关键词或放宽筛选条件。
+            {filters.q
+              ? `没有找到与“${filters.q}”匹配的咖啡豆，试试更换关键词。`
+              : "没有找到符合所选筛选条件的咖啡豆，试试放宽筛选条件。"}
           </p>
           <Button asChild variant="outline" className="mt-4">
             <Link href="/products">清除全部筛选</Link>

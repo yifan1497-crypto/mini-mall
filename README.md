@@ -28,7 +28,7 @@ npm run dev
 
 打开 <http://localhost:3000>。
 
-> 从 S0-03 起需要把 Neon `dev` 分支的连接串填入 `.env.local`；认证相关变量在 S0-04 完成。`.env.local` 已被 Git 忽略。
+> 从 S0-03 起需要把 Neon `dev` 分支的连接串填入 `.env.local`；认证相关变量在 S0-04 完成。`.env.local` 已被 Git 忽略。可选设置 `BETTER_AUTH_TRUSTED_ORIGINS`（逗号分隔的 http/https origin，例如 Vercel Preview 域名）以扩展受信任登录来源；Vercel 生产环境要求 `BETTER_AUTH_URL` 为 `https://`。
 
 ## 常用脚本
 
@@ -117,7 +117,23 @@ docs/           需求、架构与任务文档
 - [x] M2-01 注册/登录/登出
 - [x] M2-02 受保护路由与会话
 - [x] M2-03 购物车模型与操作
+- [x] M2-04 购物车页面与角标
+- [x] M2-05 M2 测试与验收
+- [x] M3-01 结算页与收货表单
+- [x] M3-02 模拟支付确认
+- [x] M3-03 订单创建事务与库存扣减
+- [x] M3-04 下单成功页
+- [x] M3-05 我的订单列表与详情
+- [x] M3-06 M3 测试与验收
+- [x] M4-01 响应式与导航打磨
+- [x] M4-02 加载/错误/空状态完善
+- [x] M4-03 无障碍基础
+- [x] M4-04 安全加固
+- [x] M4-05 性能与图片优化
 
 ## 部署提示
 
 目标部署平台是 Vercel Hobby。Hobby 计划仅限非商业个人项目；如果将来用于真实销售，需要升级到付费计划。生产环境变量不要提交到 Git，`.env.local` 已在 `.gitignore` 中排除。
+
+- 完整部署清单、环境变量、生产迁移/种子步骤、冒烟测试与成本/免费额度说明见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+- 月成本目标：Vercel Hobby $0 + Neon Free $0 = **$0/月**（不含可选自定义域名）；Neon 5 分钟无活动会挂起并自动唤醒，首次访问可能略慢。

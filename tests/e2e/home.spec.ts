@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("首页冒烟", () => {
-  for (const width of [360, 768, 1024]) {
+  for (const width of [360, 768, 1024, 1440]) {
     test(`宽度 ${width} 无横向滚动且品牌区可见`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/");

@@ -107,8 +107,12 @@ export default async function HomePage() {
 
           {featuredProducts.length > 0 ? (
             <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {featuredProducts.map((product) => (
-                <ProductCard key={product.slug} product={product} />
+              {featuredProducts.map((product, index) => (
+                <ProductCard
+                  key={product.slug}
+                  product={product}
+                  priority={index === 0}
+                />
               ))}
             </div>
           ) : (

@@ -4,6 +4,7 @@ import {
   addProductToCart,
   clearCart,
   getCartForUser,
+  getCartItemCountForUser,
   removeCartItem,
   updateCartItemQuantity,
 } from "@/lib/cart-operations";
@@ -368,5 +369,21 @@ describe("购物车数据库操作（M2-03）", () => {
     expect(result.deletedCount).toBe(1);
     expect(await getCartForUser(clearA.id)).toHaveLength(0);
     expect((await getCartForUser(clearB.id))[0]?.quantity).toBe(4);
+  });
+
+  it("购物车角标件数为当前用户各商品数量之和", async () => {
+    const product = await createProduct({ slug: "count", stock: 10 });
+    const user = await createUser("count");
+    const other = await createUser("count-other");
+
+    expect(await getCartItemCountForUser(user.id)).toBe(0);
+
+    await addProductToCart({ userId: user.id, slug: product.slug, quantity: 2 });
+    await addProductToCart({ userId: user.id, slug: product.slug, quantity: 3 });
+    expect(await getCartItemCountForUser(user.id)).toBe(5);
+    expect(await getCartItemCountForUser(other.id)).toBe(0);
+
+    await clearCart(user.id);
+    expect(await getCartItemCountForUser(user.id)).toBe(0);
   });
 });

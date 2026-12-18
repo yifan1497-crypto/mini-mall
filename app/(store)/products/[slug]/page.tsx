@@ -90,7 +90,9 @@ export default async function ProductDetailPage({
             alt={`${product.name} 咖啡豆主图`}
             width={800}
             height={800}
-            sizes="(min-width: 768px) 50vw, 100vw"
+            sizes="(min-width: 1152px) 540px, (min-width: 768px) 50vw, 100vw"
+            loading="eager"
+            fetchPriority="high"
             className="aspect-square w-full object-cover"
           />
         </div>

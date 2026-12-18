@@ -516,3 +516,430 @@
   - `/cart` 页面仍为受保护占位页，完整列表/数量控件/删除/清空二次确认/角标属 M2-04。
   - 本次改动未提交 Git。
 - 下一步：M2-04（未开始）。
+
+## 2026-12-17 · M2-04 购物车页面与角标 · 完成
+
+- 改动：
+  - [lib/cart.ts](lib/cart.ts)：新增 `formatCartBadgeCount`（0~99 显示原数字，超过 99 显示 `99+`，拒绝负数/非整数）。
+  - [lib/cart-operations.ts](lib/cart-operations.ts)：新增 `getCartItemCountForUser`（当前用户各购物车项数量之和，用于角标）。
+  - [app/(store)/layout.tsx](app/(store)/layout.tsx) 与 [components/store/site-header.tsx](components/store/site-header.tsx)：布局读取角标件数并传入头部，角标显示真实件数（`99+`），链接 `aria-label` 同步为“购物车，N 件商品”；随 M2-03 已有的 `revalidatePath("/", "layout")` 在加购/改量/删除/清空后刷新。
+  - [app/(store)/cart/page.tsx](app/(store)/cart/page.tsx)：完整购物车页面——商品主图、名称、规格、单价、数量控件、小计；订单摘要（商品件数、商品小计、运费=包邮、税费=无税、合计）；空购物车展示“去逛逛”；库存不足/售罄/下架提示并禁用结算按钮；数量减到 1 时禁用减号、加到 `min(库存, 99)` 时禁用加号；商品下架/售罄时数量控件禁用、仅可删除。
+  - 新增 [components/store/cart-item-controls.tsx](components/store/cart-item-controls.tsx)：基于 `useActionState` 的数量加减与删除表单，带 pending 禁用与操作反馈（复用 M2-03 的 `updateCartItemAction` / `removeCartItemAction`）。
+  - 新增 [components/store/clear-cart-button.tsx](components/store/clear-cart-button.tsx)：清空购物车 `AlertDialog` 二次确认（取消不生效），确认后通过 `useTransition` 调用 `clearCartAction` 并刷新页面。
+  - 测试：扩展 [tests/unit/cart.test.ts](tests/unit/cart.test.ts)（角标格式化边界含 0/1/99/100/999 与非法输入）；扩展 [tests/integration/cart.test.ts](tests/integration/cart.test.ts)（角标件数为当前用户数量之和、其他用户为 0、清空后归零）；新增 [tests/e2e/cart-page.spec.ts](tests/e2e/cart-page.spec.ts)（4 个用例：空状态与去逛逛；列表/加减/删除/清空二次确认/360·768·1024 无横向溢出；库存不足与售罄阻止结算、调整或删除后恢复；角标超 99 显示 `99+`）。
+  - 文档同步 README、CLAUDE.md；BACKLOG 更新 E2E 测试用户前缀与本地并发说明。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 10 files / 93 tests。
+  - `npm run build` ✅（`/cart` 保持动态路由 `ƒ`）。
+  - `npm run test:integration` ✅ 2 files / 14 tests（测试分支；过程中出现两次 Neon 瞬时网络错误，重试后全通过）。
+  - `npx playwright test --workers=2` ✅ 56 passed；新 `cart-page.spec.ts` 4 个用例在 `--workers=2`/`--workers=4` 下均通过。`--workers=4` 全量运行时两次各出现 1 个 M2-01 注册用例 5 秒断言超时（页面停留在“注册中…”，为已知 Neon 网络抖动），单独重跑均通过。
+  - 实际浏览器（Playwright Chromium）覆盖：加购后角标更新；购物车数量加减与禁用状态；删除单件；清空弹窗取消/确认；空状态；库存不足/售罄提示与结算阻断/恢复；360/768/1024 无横向溢出；`99+` 角标显示。
+- 安全审查（普通 UI + 只读查询改动，非高风险）：
+  - 角标读取仅按当前会话 `userId` 汇总，不接收客户端传入的用户标识；未登录固定返回 0。
+  - 页面与操作继续复用 `requireUser` + M2-03 Server Action 内二次鉴权/归属校验；本次未新增写接口、未改变权限边界。
+  - 输入边界：数量按钮通过 `name="quantity"` 提交，服务端仍按 M2-03 规则重新解析并截断；库存不足/售罄/下架状态由服务端实时计算，客户端禁用仅为体验优化。
+  - 未新增依赖、未改动 schema/迁移/环境变量/密钥。
+  - 残余风险：E2E 直接通过 Neon HTTP 向开发库写入测试用户的购物车边界数据（`finally` 清理，不修改商品）；E2E 仍会在开发库留下 `e2e-m204-*` 测试用户（本次清理命令被自动权限拦截，未执行；待 E2E 隔离方案统一处理）。
+- 验收：
+  - AC-11 加购与合并 ✅：购物车列表展示单价、数量与小计，订单摘要展示件数/小计/合计（整数分计算）。
+  - AC-12 库存变化 ✅：库存低于数量或为 0 时展示明确提示并禁用结算；数量减到库存上限或删除售罄商品后恢复可结算（E2E + 集成/单元测试）。
+  - AC-13 删除与清空 ✅：可删除单件；清空需二次确认（取消不生效）；空购物车显示“去逛逛”入口。
+  - AC-14 跨设备一致 ✅：同一账号共享同一服务端购物车，角标与页面读取同一数据源。
+- 决策/风险：
+  - 清空确认按钮改用 `useTransition` 直接调用 Server Action，避免 Radix `AlertDialogAction` 关闭弹窗时与原生表单提交时序冲突导致清空未执行。
+  - 订单摘要对不可购买商品仍计入展示金额，但结算按钮被禁用并给出提示；实际可用性在 M3 下单事务中再次校验。
+  - E2E 通过 `@neondatabase/serverless` 的参数化 SQL 准备边界数据（该包为已安装的传递依赖，未新增 package.json 依赖）。
+  - 本次改动未提交 Git。
+- 下一步：M2-05（未开始）。
+
+## 2026-12-17 · M2-05 M2 测试与验收 · 完成
+
+- 改动：
+  - 新增 [tests/e2e/m2-flow.spec.ts](tests/e2e/m2-flow.spec.ts)：账号与购物车完整闭环 E2E——注册自动登录 → 登出 → 未登录点击加购跳转登录并记录 `next` → 登录后回到原商品页且不自动加购 → 手动加购 2 件（角标 2）→ 购物车改量到 3 件（小计 `¥174.00`、角标 3）再减回 2 件（`¥116.00`）→ 删除商品回到空购物车（“去逛逛”、角标 0）。
+  - [tests/e2e/auth.spec.ts](tests/e2e/auth.spec.ts)：注册/登录/登出后跳转首页的断言等待从默认 5 秒放宽到 15 秒，匹配本地 Neon 网络抖动下的既有等待策略。
+  - 复核既有覆盖：集成测试 `tests/integration/cart.test.ts` 已覆盖唯一约束/合并/库存上限/归属隔离；单元测试覆盖注册校验、重定向安全、购物车规则；E2E 覆盖注册校验、重复邮箱、登录失败统一提示、刷新保持、登出、受保护路由与开放重定向、未登录加购引导、重复加购上限、跨设备共享、库存变化与清空确认。
+  - README、CLAUDE.md 同步当前进度；BACKLOG 更新 E2E 测试用户前缀与 Playwright 并发说明。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 10 files / 93 tests。
+  - `npm run test:integration` ✅ 2 files / 14 tests（受守卫测试分支）。
+  - `npm run build` ✅。
+  - `npx playwright test --workers=2` ✅ 57 passed（含新增 m2-flow）。过程中一次全量运行出现 2 个旧认证用例 5 秒超时，放宽等待后重跑全量 57 项通过。
+  - 测试后清理开发库测试用户：删除 29 个 `e2e-m201-*` ~ `e2e-m205-*` 用户；剩余 1 个种子管理员，0 条购物车项。
+- 验收（AC-06~14 手工/自动化验收清单）：
+  - AC-06 注册 ✅：合法信息注册成功并自动登录（`auth.spec.ts`、`m2-flow.spec.ts`）；大小写不同重复邮箱提示“该邮箱已注册，请直接登录。”；服务端集成测试确认 `role` 伪造被忽略。
+  - AC-07 注册校验 ✅：昵称、邮箱格式/长度、密码长度/一致性均字段级报错并保留输入（`auth.spec.ts` + `auth-validation.test.ts` 边界用例）。
+  - AC-08 登录/登出 ✅：正确凭证登录（邮箱大写也可）、错误密码与不存在邮箱统一提示“邮箱或密码错误”、刷新保持登录；登出后受保护页跳转登录并带 `next`（`auth.spec.ts` + `protected-routes.spec.ts`）。
+  - AC-09 会话过期 ✅：集成测试验证 7 天会话与过期后 `getSession` 返回 `null`；`protected-routes.spec.ts` 验证未登录/过期访问受保护页带 `next` 跳转并登录后返回。
+  - AC-10 加购登录门槛 ✅：未登录加购跳转 `/login?next=/products/<slug>`，登录后回商品页且不自动加购（`m2-flow.spec.ts` + `cart-actions.spec.ts`）。
+  - AC-11 加购与合并 ✅：重复加购合并为唯一一行并受 `(userId, productId)` 唯一约束保护，数量不超过 `min(库存, 99)`（集成测试 + `cart-actions.spec.ts`）；购物车小计/总计在单测与 `m2-flow.spec.ts` 验证（2 件 `¥116.00`、3 件 `¥174.00`）。
+  - AC-12 库存变化 ✅：库存不足显示“库存仅剩 N 件”、售罄显示“已售罄，请删除”，结算按钮禁用并提示；删除售罄项或把数量减至库存上限后恢复可结算（`cart-page.spec.ts` + 集成测试）。
+  - AC-13 删除与清空 ✅：可删除单件；清空需在确认弹窗二次确认（取消不生效）；空购物车显示“购物车还是空的”与“去逛逛”入口（`cart-page.spec.ts` + `m2-flow.spec.ts`）。
+  - AC-14 跨设备一致 ✅：同一账号两个独立浏览器上下文共享同一服务端购物车（2 + 3 = 5 件）；角标与页面读取同一数据源（`cart-actions.spec.ts` + 集成测试归属隔离）。
+  - M2 全部 AC（AC-06~14）通过；360/768/1024 宽度冒烟由既有无横向溢出 E2E 覆盖。
+- 决策/风险：
+  - 本次仅新增/调整测试与文档，未改动业务代码、依赖、schema 或环境变量。
+  - 已知残余风险仍为本地 Playwright 并行访问 Neon dev 库的网络抖动与 E2E 直接使用开发库（测试用户已清理，隔离方案在 BACKLOG）。
+  - 本次改动未提交 Git。
+- 下一步：M3-01（未开始）。
+
+## 2026-12-17 · M3-01 结算页与收货表单 · 完成
+
+- 改动：
+  - 依赖：经用户批准，将已安装的 `zod@4.6.7` 添加为直接依赖（`package.json` / `package-lock.json`；lockfile 同时出现 npm 生成的 `dev` 标记差异，无版本变更）。
+  - 新增 [lib/checkout-validation.ts](lib/checkout-validation.ts)：Zod 4 `shippingSchema`（姓名 2~30、手机 11 位数字、地址 5~200，均先 trim；空值与格式错误分别给出中文字段级提示）、`parseShippingInput`（返回字段错误与清洗后的回填值）、`CHECKOUT_NOTICES` 与 `getCheckoutNoticeMessage`（仅允许 `empty`/`unavailable`，拒绝原型链键）。
+  - 新增 [components/ui/textarea.tsx](components/ui/textarea.tsx)：与现有 Input 风格一致的 Textarea 基础组件。
+  - 新增 [app/(store)/checkout/actions.ts](app/(store)/checkout/actions.ts)：`validateShippingAction` 先校验登录（未登录带 next 跳登录），再用 Zod 校验字段，随后复核购物车非空且全部可购买；M3-01 阶段只返回校验结果，不创建订单、不写库（模拟支付确认属 M3-02，下单事务属 M3-03）。
+  - 新增 [components/store/checkout-form.tsx](components/store/checkout-form.tsx)：`useActionState` 表单（姓名、手机号、地址），字段级错误 `aria-invalid`/`aria-describedby` 关联，错误时保留输入，提交中禁用按钮。
+  - 重写 [app/(store)/checkout/page.tsx](app/(store)/checkout/page.tsx)：要求登录且购物车非空且全部可购买，否则跳回 `/cart?notice=empty` 或 `/cart?notice=unavailable`；展示收货表单与订单摘要（商品图/名称/规格/数量/小计、件数、小计、包邮、无税、合计）。
+  - [app/(store)/cart/page.tsx](app/(store)/cart/page.tsx)：读取 `notice` 查询参数并展示退回提示（未知值忽略）。
+  - 测试：新增 [tests/unit/checkout-validation.test.ts](tests/unit/checkout-validation.test.ts)（9 个用例：合法清洗、姓名/手机/地址边界与缺失、多字段同时错误、非字符串输入、`safeParse`、提示文案白名单）；新增 [tests/e2e/checkout.spec.ts](tests/e2e/checkout.spec.ts)（4 个用例：未登录跳转并记录 next；空购物车退回并提示；摘要/空表单与非法字段逐项报错/回填/合法校验通过/360·768·1024 无横向溢出；库存不足商品直接访问结算被退回并提示）；抽出 [tests/support/e2e-db.ts](tests/support/e2e-db.ts) 供 E2E 复用参数化 SQL 边界数据；[tests/e2e/protected-routes.spec.ts](tests/e2e/protected-routes.spec.ts) 按新规则调整两处空购物车访问 `/checkout` 的断言（退回购物车并提示；登录回跳用例改以 `/cart` 为受保护目标）。
+  - 文档同步 README、CLAUDE.md；BACKLOG 更新 Zod 依赖项与 E2E 测试用户前缀。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 11 files / 102 tests。
+  - `npm run test:integration` ✅ 2 files / 14 tests（受守卫测试分支）。
+  - `npm run build` ✅（`/checkout` 为动态路由 `ƒ`）。
+  - `npx playwright test --workers=2` ✅ **61 passed**（原 57 + 新增 checkout 4；首次全量 2 个旧受保护路由用例因结算页新守卫失败，更新断言与测试目标后全量通过）。
+  - 测试后清理开发库 E2E 测试用户：删除 48 个 `e2e-*` 用户，剩余 1 个种子管理员、0 条购物车项。
+- 安全审查（表单与页面守卫，新增 Server Action 但无写操作）：
+  - 鉴权：`validateShippingAction` 第一行调用 `getSession()`，未登录 `redirect(buildLoginRedirect("/checkout"))`；无权限绕过路径。
+  - 服务端校验：字段在 Action 内由 Zod 重新解析，客户端 `noValidate` 不承担安全职责；缺字段、超长、非 11 位数字、非字符串输入均被拒绝并返回字段级错误。
+  - 业务门槛：页面与 Action 都复核当前用户购物车非空且全部 `AVAILABLE`（不可购买时不提供结算入口）；跳转提示参数使用白名单映射，避免任意文本注入；无写接口、无订单/库存变更。
+  - 隐私：不收集支付卡信息；设计上不记录完整地址与手机号到日志（本次未添加日志）。
+  - 残余风险：成功提交目前只返回占位提示，尚无幂等键与下单事务，按计划由 M3-02/M3-03 补齐；返回清洗后的 trim 值回填（例如首尾空格会被去掉）。
+- 验收：
+  - AC-15 结算门槛 ✅：未登录访问 `/checkout` 跳转登录并带 `next=/checkout`；登录但购物车为空或含不可购买商品时不能进入结算，跳回 `/cart` 并给出明确提示与“去逛逛”入口。
+  - AC-16 表单校验 ✅：姓名/手机号/地址缺失分别提示并定位到对应字段；手机号非 11 位数字、姓名/地址长度越界均在服务端被阻止；合法输入通过校验，错误时保留输入。
+  - 360/768/1024 宽度结算页无横向溢出，表单与摘要均可见。
+- 决策/风险：
+  - 追加 `zod@4.6.7` 为直接依赖（用户已批准）；M1 筛选与认证校验暂不迁移，避免扩大本次范围。
+  - M3-01 的 `validateShippingAction` 为过渡形态，M3-02 将改为“提交订单 → 模拟支付确认弹窗 → 确认后提交”，并引入一次性幂等键；M3-03 在事务中创建订单与扣减库存。
+  - 本次改动未提交 Git。
+- 下一步：M3-02（未开始）。
+
+## 2026-12-18 · M3-02 模拟支付确认 · 完成
+
+- 改动：
+  - [lib/checkout-validation.ts](lib/checkout-validation.ts)：`CheckoutFormState` 的成功态改为 `ready`（携带已校验并 trim 的收货信息，等待确认）；新增 `ConfirmPaymentState`（`idle` / `error` / `success`）。
+  - [app/(store)/checkout/actions.ts](app/(store)/checkout/actions.ts)：`validateShippingAction` 字段与购物车校验通过后返回 `ready`；新增 `confirmMockPaymentAction`，第一行校验会话，再重新用 Zod 校验字段并复核购物车非空且全部可购买，通过后返回占位成功结果（不创建订单，M3-03 接入幂等键与事务）。
+  - [components/store/checkout-form.tsx](components/store/checkout-form.tsx)：接收服务端计算的 `totalCents`；校验通过后打开受控 `AlertDialog`“模拟支付确认”，显示应付金额（`formatPriceCents`）；取消关闭弹窗且不调用确认 Action；确认时才提交 `confirmFormAction`；校验中按钮显示“提交中…”并禁用，确认中显示“支付中…”并禁用，同时禁用取消按钮与弹窗外关闭/ESC；确认失败在弹窗内提示。
+  - [app/(store)/checkout/page.tsx](app/(store)/checkout/page.tsx)：把订单摘要的 `summary.totalCents` 传给表单。
+  - 测试：更新 [tests/e2e/checkout.spec.ts](tests/e2e/checkout.spec.ts)——合法提交改为打开确认框并校验金额、取消后输入保留、路由延迟验证“提交中/支付中”按钮禁用、确认后显示占位成功；新增用例“取消模拟支付后订单数、库存与购物车均不变”（SQL 快照对比 `Order` 数、商品库存、`CartItem` 数量，取消后完全一致且购物车页面数量与小计不变）。
+  - 文档同步 README、CLAUDE.md。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 11 files / 102 tests。
+  - `npm run test:integration` ✅ 2 files / 14 tests（受守卫测试分支）。
+  - `npm run build` ✅。
+  - `npx playwright test --workers=2` ✅ **62 passed**（原 61 + 新增/改造后 checkout 5 个用例）。
+  - 测试后清理开发库：列出并删除本次 21 个 `e2e-*` 测试用户；剩余 1 个种子管理员，0 条购物车项，0 条订单。
+- 安全审查（支付确认交互，仍无写操作）：
+  - `confirmMockPaymentAction` 首行 `getSession()`，未登录带 next 跳登录；再执行 Zod 字段校验与购物车可购买性复核，不信任客户端隐藏字段。
+  - 取消路径不触发确认 Action：E2E 通过数据库快照验证取消前后订单数、库存、购物车数量不变，且无成功提示。
+  - 提交中/确认中按钮禁用，确认中禁止取消与关闭弹窗，避免重复触发；确认结果以服务端返回为准。
+  - 未新增依赖、未改动 schema/迁移；仍不收集支付卡信息。
+  - 残余风险：确认成功目前是占位结果，尚无幂等键/订单事务；按计划在 M3-03 实现，届时 `confirmMockPaymentAction` 将创建订单并跳转成功页。
+- 验收：
+  - AC-17 支付取消 ✅：取消后不生成订单、不扣库存、购物车保持不变（E2E 数据库快照 + 页面复核）；确认框显示应付金额。
+- 决策/风险：
+  - 表单采用“服务端校验 → 返回 ready → 打开确认框 → 确认后调用确认 Action”的两步流程，保证字段错误先于支付确认出现，同时服务端在确认时再次完整校验。
+  - 弹窗状态由 `useActionState` 包装函数驱动（校验成功打开、确认成功关闭），不使用 Radix 的 `AlertDialogAction` 包表单，避免此前清空购物车遇到的关闭与提交时序问题。
+  - 本次改动未提交 Git。
+- 下一步：M3-03（未开始）。
+
+## 2026-12-18 · M3-03 订单创建事务与库存扣减 · 完成
+
+- 改动：
+  - 新增 [lib/orders.ts](lib/orders.ts)：`getOrderDateKey`（按 `Asia/Shanghai` 生成 `YYYYMMDD`，处理 UTC 跨日边界）、`formatOrderNo`（`MM` + 日期 + 至少 4 位左补零序号，超过 9999 保留完整序号）、`isValidIdempotencyKey`（UUID 格式校验）。
+  - 新增 [lib/order-operations.ts](lib/order-operations.ts)：`createOrderFromCart`——
+    - 事务前校验幂等键格式与收货 schema；按 `idempotencyKey` 查重，属于当前用户直接返回已有订单（`idempotent: true`），属于他人返回 `CONFLICT`（不泄露订单信息）。
+    - 单次 `prisma.$transaction`（`maxWait 10s / timeout 20s`）：按 `productId` 升序读取购物车；空车中止；逐项 `updateMany({ where: { id, isActive: true, stock: { gte: quantity } }, data: { stock: { decrement: quantity } } })` 条件扣减；失败时读取当前商品状态并抛领域错误（`INACTIVE` / `SOLD_OUT` / `INSUFFICIENT_STOCK` / `INVALID_QUANTITY`）回滚整笔事务；生成商品快照（名称、`200g` 规格、单价、图片、数量、小计）、整数分汇总；用参数化原生 SQL `INSERT ... ON CONFLICT (date) DO UPDATE ... RETURNING "lastSequence"` 原子递增 `DailyOrderCounter`；创建 `Order`（`PENDING_SHIPMENT`、`MOCK`、收货快照、幂等键）与 `OrderItem` 快照；删除本次已下单的购物车项。
+    - 捕获幂等键唯一约束冲突（`P2002`）与并发清空购物车场景，回查同一幂等键订单：属于当前用户返回已有订单，不重复扣库存。
+  - [lib/checkout-validation.ts](lib/checkout-validation.ts)：`ConfirmPaymentState` 成功态增加 `orderId` / `orderNo`。
+  - [app/(store)/checkout/actions.ts](app/(store)/checkout/actions.ts)：`confirmMockPaymentAction` 在鉴权与收货字段校验后校验幂等键，调用 `createOrderFromCart`；成功返回带订单号的结果（暂留在 `/checkout` 显示，M3-04 接入成功页跳转）；空车/库存不足/售罄/下架分别跳回 `/cart?notice=empty|unavailable` 并刷新购物车页；幂等键非法/冲突返回通用错误。成功路径暂不调用 `revalidatePath`，否则当前 `/checkout` 会重新渲染服务端守卫并因购物车已清空立即跳回 `/cart`；缓存与角标刷新留待 M3-04 与成功页跳转一并处理。
+  - [app/(store)/checkout/page.tsx](app/(store)/checkout/page.tsx) 与 [components/store/checkout-form.tsx](components/store/checkout-form.tsx)：服务端每次渲染用 `randomUUID()` 生成一次性 `idempotencyKey`，作为确认支付表单的隐藏字段提交。
+  - 测试：新增 [tests/unit/orders.test.ts](tests/unit/orders.test.ts)（5 个用例：时区边界、订单号格式与溢出、非法输入、幂等键格式）；新增 [tests/integration/order.test.ts](tests/integration/order.test.ts)（11 个用例：成功下单/快照/扣库存/清空/订单号顺延、空车/非法输入、先成功项后失败整笔回滚且计数器不变、下架/售罄拒绝、两人抢最后一件仅一人成功、幂等顺序与并发重复只一单只扣一次、他人复用幂等键被拒、并发下单订单号不重复且连续、同一用户不同幂等键并发只成功一单、同幂等键并发且库存紧张均返回同一订单、计数器缺失/被重置时自愈顺延）；新增 [tests/e2e/order.spec.ts](tests/e2e/order.spec.ts)（3 个用例：确认支付成功创建唯一订单/快照/库存/清空并在购物车页显示空、确认时库存不足退回购物车指出问题商品且无订单/无部分扣减、同一幂等键重复提交只一单只扣一次；测试在 `finally` 恢复开发库商品库存并清理测试订单/购物车）；[tests/e2e/checkout.spec.ts](tests/e2e/checkout.spec.ts) 的确认支付步骤改为篡改隐藏幂等键验证服务端拒绝且不创建订单。
+  - 文档同步 README、CLAUDE.md、BACKLOG。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 12 files / 107 tests。
+  - `npm run test:integration` ✅ 3 files / 25 tests（受守卫 Neon `test` 分支；含 11 个订单事务/并发用例；审查修复后首次全量遇到 1 次 Neon 瞬时连接错误，重试通过）。
+  - `npm run build` ✅（`/checkout` 保持动态 `ƒ`）。
+  - `npx playwright test --workers=2`：修复前 65 passed；审查修复后全量 64 passed + 1 个 `cart-page.spec.ts` SQL 读取因 Neon 瞬时网络错误失败（与本次改动无关），单独重跑 `cart-page.spec.ts` 4 passed（新增/修改的 order 与 checkout 用例在全量中通过）。
+  - 开发库复核：3 个临时改动的商品库存已恢复（22/6/8），订单 0、购物车 0、剩余 1 个种子管理员、0 个 E2E 测试用户；无残留服务进程。
+- 安全审查（高风险：订单事务/库存，按检查清单独立复核）：
+  - 凭据/配置：无新增依赖、无 schema/迁移、无环境变量或密钥改动。
+  - 鉴权与归属：`confirmMockPaymentAction` 首行 `getSession()`，未登录带 next 跳登录；`createOrderFromCart` 按 `userId` 读取/删除购物车；幂等键查重校验 `userId`，他人复用返回 `CONFLICT` 且不返回订单字段。
+  - 输入边界：收货字段在 Action 与操作层两次用 Zod 校验（trim、长度、11 位数字）；幂等键必须是 UUID 格式；购物车数量校验 1~99 整数（防负数反向加库存）。
+  - 不超卖/不部分提交：条件 UPDATE 仅在上架且 `stock >= quantity` 时扣减；任一失败抛错回滚；集成测试验证先扣减后失败时库存与计数器均回滚、无订单。
+  - 并发：两人抢最后一件仅一人成功且库存为 0 非负；同幂等键并发提交仅 1 单、库存只扣一次；并发不同订单号连续且不重复（`DailyOrderCounter` 原子 upsert）。
+  - 幂等与重复提交：顺序重放、并发竞态、购物车已被并发清空、`P2002` 唯一冲突均回查已有订单返回同一结果；E2E 通过延迟响应 + 双重 `requestSubmit` 验证只生成一单。
+  - 数据快照：订单项保存商品名、规格、单价、图片、数量、小计；金额整数分计算，包邮无税。
+  - 独立审查（子代理）发现并已修复：
+    1. 同一用户并发用不同幂等键结算曾可能基于同一购物车快照生成两单（事务内无用户级串行化）→ 事务起始用 `SELECT id FROM "User" WHERE id = $1 FOR UPDATE` 锁定当前用户行，串行化同一用户结算；补充集成测试验证两并发请求仅一单成功、另一返回 `EMPTY_CART`、库存只扣一次。
+    2. 同幂等键并发且库存刚好等于数量时，失败请求可能误报库存不足而非返回已有订单 → 在 `OrderCreationError`（含 `ITEM_UNAVAILABLE`）catch 中先回查幂等键，存在且属于当前用户即返回已有订单；补充“库存 2、并发同键”测试两者均成功且同一订单、库存归零。
+    3. 人工重置/删除 `DailyOrderCounter` 行可能导致 `orderNo` 冲突且错误被误判为幂等冲突 → 计数器 SQL 用当日已有 `Order.orderNo` 最大序号做 `GREATEST` 自愈，避免重号；补充计数器删除/被重置为更小值的顺延测试。
+    4. 集成测试清理不再直接删除共享计数器行，而是在 `beforeAll` 记录原值并在 `afterAll` 恢复（无则删除）。
+  - 残余风险（记入 BACKLOG）：商品快照在扣减前读取，M5 管理员并发改价可能使用旧价；`idempotencyKey` 全局唯一（跨用户误撞返回通用冲突）；订单号超 9999 输出 5 位序号；成功路径的缓存/角标刷新与成功页跳转待 M3-04 完成；E2E 会短暂修改开发库库存并在 `finally` 恢复。
+- 验收：
+  - AC-18 支付成功 ✅（核心）：生成唯一订单号与 `PENDING_SHIPMENT` 订单，库存按购买数量减少，购物车清空；订单号已在结算页结果提示中展示。**成功页展示订单号由 M3-04 完成**。
+  - AC-19 幂等 ✅：重复点击/重复提交/并发同一幂等键/刷新后重放均只生成一单、库存只扣一次（集成 + E2E；成功页刷新场景随 M3-04 再补 E2E）。
+  - AC-20 库存不足 ✅：确认支付时任一商品库存不足/售罄/下架则整笔回滚、不产生部分订单，跳回购物车并标出问题商品。
+- 决策/风险：
+  - 订单号日期使用 `Asia/Shanghai`；序号超过 9999 时保留真实位数避免重号。
+  - 不修改 schema/无迁移（现有 `Order` / `OrderItem` / `DailyOrderCounter` 字段与约束已满足）。
+  - 成功路径不立即 `revalidatePath` 以避免结算页空车守卫立刻跳转；M3-04 跳转成功页时统一刷新布局缓存与购物车页。
+  - 本次改动未提交 Git。
+- 下一步：M3-04（未开始）。
+
+## 2026-12-18 · M3-04 下单成功页 · 完成
+
+- 改动：
+  - 新增 [app/(store)/orders/[orderId]/success/page.tsx](app/(store)/orders/[orderId]/success/page.tsx)：只读下单成功页——`requireUser` 守卫（未登录带 `next` 跳登录），按 `{ id: orderId, userId: session.user.id }` 查询订单（缺失或他人订单统一 `notFound()` 返回 404，不泄露信息）；展示订单号、状态“待发货”、商品快照（图/名称/规格/单价×数量/小计）、商品小计/运费 ¥0.00/税费 ¥0.00/应付总额、收货人/手机号/地址、支付方式“模拟支付”、下单时间；提供“查看订单”（当前指向 `/orders`）与“继续逛逛”入口。刷新为只读查询，不会重复下单。
+  - [lib/orders.ts](lib/orders.ts)：新增 `getOrderStatusLabel`、`getPaymentMethodLabel`、`formatOrderDateTime`（Asia/Shanghai，`YYYY-MM-DD HH:mm`），补单元测试。
+  - [app/(store)/checkout/actions.ts](app/(store)/checkout/actions.ts)：`confirmMockPaymentAction` 成功后 `revalidatePath("/cart")`、`revalidatePath("/", "layout")` 并 `redirect(\`/orders/${orderId}/success\`)`（幂等重放同样跳转到该订单成功页）；头部购物车角标随布局刷新归零。
+  - [lib/checkout-validation.ts](lib/checkout-validation.ts) 与 [components/store/checkout-form.tsx](components/store/checkout-form.tsx)：移除 M3-02 的临时确认成功占位状态；确认动作只返回错误态，成功由服务端重定向处理。
+  - 测试：扩展 [tests/unit/orders.test.ts](tests/unit/orders.test.ts)（状态/支付文案、时间格式化与时区边界）；新增 [tests/e2e/order-success.spec.ts](tests/e2e/order-success.spec.ts)（2 个用例：成功页完整展示 + 刷新/浏览器后退不重复下单、库存不变；未登录访问跳登录带 next、登录其他用户直接访问他人成功页返回 HTTP 404 且不泄露订单号/收货信息）；更新 [tests/e2e/order.spec.ts](tests/e2e/order.spec.ts) 成功与重复提交用例，断言跳转成功页、显示订单号与“待发货”、角标归零。
+  - 文档同步 README、CLAUDE.md、BACKLOG。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 12 files / 109 tests。
+  - `npm run test:integration` ✅ 3 files / 25 tests（受守卫测试分支）。
+  - `npm run build` ✅（新增动态路由 `ƒ /orders/[orderId]/success`）。
+  - `npx playwright test --workers=2`：66 passed + 1 个既有 `cart-actions.spec.ts` 注册步骤因 Neon 网络抖动 15 秒超时；单独重跑 `cart-actions.spec.ts` 3 passed（新增的 order-success 2 个用例与更新后的 order 用例均在全量中通过）。
+  - 开发库复核：5 个临时改动库存商品已恢复（6/30/12/8/22），订单 0、购物车 0、仅 1 个种子管理员、0 个 E2E 测试用户；无残留服务进程。
+- 安全审查（读页面 + 重定向，无新写路径）：
+  - 归属校验：成功页只按 `orderId + session.userId` 查询，他人订单/不存在统一 404（E2E 验证其他登录用户访问返回 404 且页面不含订单号、收货人、地址）；未登录访问跳转 `/login?next=...`。
+  - 刷新/后退安全：成功页无写操作，E2E 验证刷新与浏览器后退后订单数仍为 1、库存不再变化。
+  - 无新增依赖、无 schema/迁移改动；订单快照与金额来自 M3-03 已保存字段，不实时读取商品表；不收集支付卡信息。
+  - 残余风险：成功页“查看订单”暂指向 `/orders` 占位页，M3-05 实现订单详情后评估改为直达 `/orders/[orderId]`（已记 BACKLOG）。
+- 验收：
+  - AC-18 支付成功 ✅：成功页展示唯一订单号、商品摘要、金额、收货信息与状态“待发货”；库存已扣减、购物车已清空且角标归零。
+  - AC-19 幂等 ✅：成功页刷新、浏览器后退、重复提交同一幂等键均不产生第二个订单或重复扣库存（E2E + 集成测试）。
+- 决策/风险：
+  - 成功页路由采用 `/orders/[orderId]/success`，便于 M3-05 在同一 `orders` 路由树下补充 `/orders` 列表与 `/orders/[orderId]` 详情。
+  - 成功跳转前刷新 `/cart` 与根布局，保证购物车页与头部角标立即反映清空状态。
+  - 本次改动未提交 Git。
+- 下一步：M3-05（未开始）。
+
+## 2026-12-18 · M3-05 我的订单列表与详情 · 完成
+
+- 改动：
+  - 新增 [lib/order-queries.ts](lib/order-queries.ts)：`getOrdersForUser`（按 `userId` 过滤，`createdAt desc, id desc` 排序，返回订单号/状态/金额/时间与商品缩略图字段）；`getOrderForUser(userId, orderId)`（按 `id + userId` 查询详情与商品快照，空 id/不存在/他人订单返回 `null`，查询字段不含 `idempotencyKey` 等内部字段）。
+  - 新增 [components/store/order-details.tsx](components/store/order-details.tsx)：共享订单详情展示组件（商品快照列表、商品小计/运费/税费/应付总额、收货信息、订单状态/支付方式/下单时间），成功页与订单详情页复用；成功页同步改用 `getOrderForUser`。
+  - 重写 [app/(store)/orders/page.tsx](app/(store)/orders/page.tsx)：我的订单列表——登录守卫、空状态“暂无订单”+“去逛逛”、按时间倒序展示订单号、下单时间、商品数量、快照缩略图、商品名摘要、应付总额、状态徽标与“查看详情”入口。
+  - 新增 [app/(store)/orders/[orderId]/page.tsx](app/(store)/orders/[orderId]/page.tsx)：订单详情——`requireUser` 守卫、归属查询失败统一 `notFound()`（404）、展示订单号、状态“待发货”、商品快照、金额、收货信息、支付方式“模拟支付”、下单时间与返回列表入口；MVP 不提供取消入口。
+  - [app/(store)/orders/[orderId]/success/page.tsx](app/(store)/orders/[orderId]/success/page.tsx)：“查看订单”按钮改为直接链接 `/orders/[orderId]`。
+  - 测试：新增 [tests/integration/order-query.test.ts](tests/integration/order-query.test.ts)（2 个用例：列表仅返回当前用户并按创建时间倒序；详情归属隔离、他人/不存在/空 id 返回 null、不含 `idempotencyKey`，商品改名/改价/下架后历史快照不变）；新增 [tests/e2e/orders.spec.ts](tests/e2e/orders.spec.ts)（3 个用例：空状态；列表倒序与详情快照/金额/收货/状态/无取消入口；未登录跳登录、他人访问详情 404 且不泄露信息、他人列表不出现该订单、未知订单 404）；更新 [tests/e2e/order-success.spec.ts](tests/e2e/order-success.spec.ts) 的“查看订单”链接断言。
+  - 文档同步 README、CLAUDE.md、BACKLOG。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 12 files / 109 tests。
+  - `npm run test:integration` ✅ 4 files / 27 tests（受守卫测试分支）。
+  - `npm run build` ✅（新增动态路由 `ƒ /orders/[orderId]`，`/orders` 仍为动态）。
+  - `npx playwright test --workers=2` ✅ **70 passed**（原 67 + 新增 orders 3）。
+  - 开发库复核：库存均未漂移，订单 0、购物车 0、仅 1 个种子管理员、0 个 E2E 测试用户；无残留服务进程。
+- 安全审查（只读查询页面，无新写接口）：
+  - 归属隔离：列表仅按 `session.userId` 查询；详情按 `id + userId` 查询，不存在或他人订单统一返回 404（E2E 验证其他登录用户直接访问他人订单 URL 返回 404、页面与列表均不泄露订单号/收货人/地址）。
+  - 字段最小化：详情查询不选 `idempotencyKey`、`userId` 等内部字段；页面仅展示订单快照与展示所需数据。
+  - 未登录访问订单列表/详情由 `requireUser` 跳转登录并记录 `next`（E2E 验证）；无新增依赖、无 schema/迁移改动。
+  - 只读页面天然幂等；订单状态 MVP 固定“待发货”，顾客端无取消入口（E2E 验证无取消按钮/文字）。
+- 验收：
+  - AC-21 订单列表 / 详情 ✅：列表按时间倒序展示订单号、时间、缩略图、金额、状态；详情展示商品快照、收货信息、金额、状态、支付方式与时间，金额计算正确。
+  - AC-22 快照不变 ✅：集成测试在商品改名、改价、下架后确认历史订单仍返回下单时快照；E2E 用与当前商品不同的快照名称验证页面读取订单快照。
+  - AC-23 越权防护 ✅：直接访问他人订单详情返回 404，不泄露任何订单或个人信息；未登录跳转登录。
+  - AC-24 订单不可取消 ✅：顾客端订单列表/详情无取消入口，状态显示“待发货”。
+- 决策/风险：
+  - 成功页与详情页共用 `OrderDetails` 组件，避免快照/金额/收货信息展示逻辑重复。
+  - 成功页主按钮已改为直接进入该订单详情；列表页仍保留“查看详情”入口。
+  - 本次改动未提交 Git。
+- 下一步：M3-06（未开始）。
+
+## 2026-12-18 · M3-06 M3 测试与验收 · 完成
+
+- 改动：
+  - 新增 [tests/e2e/m3-flow.spec.ts](tests/e2e/m3-flow.spec.ts)：完整下单闭环 E2E——注册自动登录 → 商品详情加购 2 件（角标 2）→ 结算填写收货信息 → 模拟支付确认框显示 `¥98.00` → 确认支付 → 下单成功页（订单号、商品快照、金额、收货信息、“待发货”、角标归零）→ 数据库核对唯一订单/金额/库存减 2/购物车清空 →“查看订单”进入订单详情（快照、金额、支付方式、无取消入口）→ 我的订单列表展示该订单与“查看详情”链接；测试在 `finally` 恢复商品库存并清理测试订单/购物车项。
+  - 复核既有覆盖：集成测试覆盖并发最后一件、幂等键（顺序/并发/库存紧张）、订单号唯一/并发/计数器自愈、事务回滚、归属查询；E2E 覆盖支付取消、重复提交、库存不足、订单查询与越权。
+  - 文档同步 README、CLAUDE.md、BACKLOG。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 12 files / 109 tests。
+  - `npm run test:integration` ✅ 4 files / 27 tests（受守卫测试分支）。
+  - `npm run build` ✅。
+  - `npx playwright test --workers=2` ✅ **71 passed**（原 70 + 新增 m3-flow）。
+  - 开发库复核并清理：所有临时商品库存恢复（含 `guatemala-antigua-washed` 15），订单 0、购物车 0、仅 1 个种子管理员、0 个 E2E 测试用户；无残留服务进程。
+- 验收（AC-15~24 验收清单）：
+  - AC-15 结算门槛 ✅：未登录访问 `/checkout` 跳转登录并记录 next；空购物车/含不可购买商品无法进入结算，退回 `/cart` 并提示（`checkout.spec.ts`、`protected-routes.spec.ts`）。
+  - AC-16 表单校验 ✅：姓名/手机/地址缺失及格式/长度非法逐字段提示并保留输入，服务端 Zod 二次校验（`checkout.spec.ts` + 单元测试）。
+  - AC-17 支付取消 ✅：取消弹窗后订单数、库存、购物车数量均不变（`checkout.spec.ts` SQL 快照）。
+  - AC-18 支付成功 ✅：唯一订单号、状态“待发货”、库存按数量扣减、购物车清空、成功页展示订单号（`m3-flow.spec.ts`、`order.spec.ts`、`order-success.spec.ts`）。
+  - AC-19 幂等 ✅：重复点击/并发同幂等键/刷新成功页/浏览器后退均只生成一单、库存只扣一次（集成并发用例 + `order.spec.ts` + `order-success.spec.ts`）。
+  - AC-20 库存不足 ✅：确认支付时库存不足整笔回滚、无部分订单，跳回购物车并指出库存仅剩/售罄/下架商品（`order.spec.ts` + 集成回滚用例）。
+  - AC-21 订单列表 / 详情 ✅：列表按时间倒序展示订单号/时间/缩略图/金额/状态；详情展示快照、收货信息、金额、状态、支付方式、时间（`orders.spec.ts` + 集成查询测试）。
+  - AC-22 快照不变 ✅：集成测试修改商品名称/价格/下架后历史订单快照不变；E2E 使用与当前商品不同的快照名验证（`order-query.test.ts`、`orders.spec.ts`）。
+  - AC-23 越权防护 ✅：他人访问成功页/订单详情统一 404，不泄露订单号与收货信息；未登录跳转登录带 next（`order-success.spec.ts`、`orders.spec.ts`）。
+  - AC-24 订单不可取消 ✅：顾客端订单列表/详情无取消入口，状态固定“待发货”（`orders.spec.ts`、`m3-flow.spec.ts`）。
+  - M3 全部 AC（AC-15~24）通过；360/768/1024 响应式由既有检查覆盖。
+- 安全审查（M3 整体复核）：
+  - 订单事务并发修复（用户行锁、失败路径幂等回查、计数器自愈）与幂等/越权测试全部通过。
+  - 新增 E2E 不改变业务代码/依赖/schema；测试用户已清理、商品库存已恢复。
+  - M3 残余风险保持记录在 BACKLOG（M5 并发改价快照、全局唯一幂等键、序号超 9999 扩位、E2E 使用开发库）。
+- 决策/风险：
+  - M3 里程碑完成：浏览 → 账号 → 购物车 → 结算 → 模拟支付 → 订单创建 → 成功页 → 订单列表/详情闭环可演示。
+  - 本次改动未提交 Git。
+- 下一步：M4-01（未开始）。
+
+## 2026-12-18 · M4-01 响应式与导航打磨 · 完成
+
+- 改动：
+  - [components/store/site-header.tsx](components/store/site-header.tsx)：移动端导航改为原生 `<details>/<summary>` 折叠菜单（默认收起，展开后显示首页/商品/我的订单，链接高度 ≥44px），`md+` 保持横向主导航；购物车与登录按钮移动端触控高度提升至 44px。
+  - [components/auth/user-menu.tsx](components/auth/user-menu.tsx)：用户菜单触发按钮移动端 44px、菜单项 `min-h-11`。
+  - [components/store/product-filters.tsx](components/store/product-filters.tsx)：改为客户端组件，移动端默认折叠“筛选与搜索”面板，点击展开；`md+` 始终展示桌面筛选；搜索框、复选/单选项、应用/清除按钮移动端 ≥44px；提交/清除后随 URL 重新挂载并收起。
+  - [components/ui/input.tsx](components/ui/input.tsx)：移动端输入框高度 `h-11`，`sm+` 恢复 `h-8`。
+  - 触控与图片：[components/store/add-to-cart-form.tsx](components/store/add-to-cart-form.tsx) 数量选择与加购按钮移动端 44px；[components/store/cart-item-controls.tsx](components/store/cart-item-controls.tsx) 加减/删除按钮移动端 44px；[components/store/clear-cart-button.tsx](components/store/clear-cart-button.tsx) 清空按钮移动端 44px；[components/store/checkout-form.tsx](components/store/checkout-form.tsx) 提交按钮移动端 44px；订单/购物车/结算/详情缩略图补充 `aspect-square`。
+  - 测试：新增 [tests/e2e/responsive.spec.ts](tests/e2e/responsive.spec.ts)（4 个用例：移动端导航折叠/展开跳转与触控高度、移动端筛选折叠/展开搜索/清除后收起、商品详情加购触控与无溢出、1440px 桌面主导航与隐藏折叠菜单）；现有宽度检查从 360/768/1024 扩展到 **360/768/1024/1440**（首页、商品列表、详情、认证、受保护路由、静态页、购物车、结算）；订单列表/详情与成功页补充多宽度无溢出检查。
+  - 文档同步 README、CLAUDE.md、BACKLOG。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 12 files / 109 tests。
+  - `npm run test:integration` ✅ 4 files / 27 tests。
+  - `npm run build` ✅。
+  - E2E 分四组运行，共 **81 passed**（全量单次运行被用户中断，改为分组验证）：
+    - 响应式/筛选/首页/列表/详情：35 passed；
+    - 认证/受保护路由/静态页/购物车/结算（含 1440 宽度）：32 passed；
+    - 订单列表/详情/成功页/M3 闭环（含新增多宽度检查）：6 passed；
+    - 购物车加购/M1 闭环/M2 闭环/订单事务：8 passed。
+  - 开发库复核并清理：临时库存全部恢复，订单 0、购物车 0、仅 1 个种子管理员、0 个 E2E 测试用户；无残留服务进程。
+- 安全审查（样式/响应式改动）：
+  - 未新增依赖、未改动 schema/迁移/权限/服务端 Action；移动端导航为原生 `<details>`，不引入额外客户端状态风险。
+  - 筛选折叠面板仍为单个表单实例，不复制输入控件或 id；服务端校验与 URL 解析保持不变。
+  - 触控目标与 `aria-expanded`/`aria-controls` 仅改善可用性，`/products` 仍禁用客户端绕过校验（GET 表单继续由服务端解析）。
+- 验收：
+  - AC-28 响应式 ✅：360/768/1024/1440 宽度无横向滚动，主流程（移动端导航/筛选/加购/购物车/结算/订单）可用；移动端导航与筛选折叠正常。
+- 决策/风险：
+  - 移动端导航用 `<details>` 原生实现，无需额外 JS 即可键盘操作；筛选面板因需要 `aria-expanded` 状态采用客户端组件，桌面始终展示。
+  - 提交筛选后页面重新挂载，移动端筛选面板默认收起（已在 BACKLOG 记录可按反馈调整）。
+  - 本次改动未提交 Git。
+- 下一步：M4-02（未开始）。
+
+## 2026-12-18 · M4-02 加载/错误/空状态完善 · 完成
+
+- 改动：
+  - 新增 [components/page-loading.tsx](components/page-loading.tsx)：`role="status"` 加载占位（旋转图标 + “正在加载页面内容…” + 简化骨架，`motion-reduce` 友好）；新增 [app/(store)/loading.tsx](app/(store)/loading.tsx) 与 [app/(auth)/loading.tsx](app/(auth)/loading.tsx)，路由切换时在保留导航/页脚的前提下显示主内容加载状态。
+  - [components/store/add-to-cart-form.tsx](components/store/add-to-cart-form.tsx)、[components/store/cart-item-controls.tsx](components/store/cart-item-controls.tsx)、[components/store/clear-cart-button.tsx](components/store/clear-cart-button.tsx)：接入 Sonner Toast——加购成功/错误、改数量成功、删除成功、清空成功均给出即时 Toast；Toast 文案与页面内联 `role="status"` 文案区分，避免重复文本干扰读屏与测试。
+  - [app/(store)/products/page.tsx](app/(store)/products/page.tsx)：搜索无结果与筛选无结果使用不同提示（含搜索关键词提示），保留清除全部筛选入口。
+  - [app/error.tsx](app/error.tsx)：保留重试/返回首页/浏览咖啡豆入口，补充“如果问题持续出现，请稍后再试”及错误编号（digest）展示。
+  - 测试：新增 [tests/e2e/status-feedback.spec.ts](tests/e2e/status-feedback.spec.ts)（2 个用例：加购/改数量/删除/清空 Toast 反馈闭环；拦截 RSC 延迟验证路由切换显示“正在加载页面内容…”并在加载完成后消失）；[tests/e2e/filters.spec.ts](tests/e2e/filters.spec.ts) 补充搜索关键词无结果提示断言。
+  - 文档同步 README、CLAUDE.md、BACKLOG。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 12 files / 109 tests。
+  - `npm run test:integration` ✅ 4 files / 27 tests。
+  - `npm run build` ✅。
+  - E2E：新增/相关测试 9 passed（status-feedback 2 + filters 7）；受影响购物车/结算/闭环分组首轮 13 passed + 1 个 cart-page 用例因 Toast 与内联提示文本重复失败，调整 Toast 文案后重跑 cart-page + status-feedback 6 passed（其余 cart-actions/checkout/m2-flow/m3-flow 首轮已通过）。
+  - 手工触发错误边界：临时在 `app/(store)/about/page.tsx` 注入 `throw new Error`，通过真实 Chromium 访问 `/about` 确认渲染“页面出了点问题”“重试”“错误编号”；随后恢复原文件并停止服务，确认 about 页面无残留 diff。
+  - 开发库复核并清理：库存恢复、订单 0、购物车 0、仅 1 个种子管理员、0 个 E2E 测试用户；无残留服务进程。
+- 安全审查（状态与反馈增强）：
+  - 未新增依赖、未改动 schema/迁移/权限/服务端写逻辑；Toast 仅客户端反馈，不改变成功判定。
+  - 搜索关键词提示经 React 文本转义展示；错误编号仅来自 Next digest，不暴露堆栈或敏感配置。
+  - 加载占位使用 `role="status"` 且不与既有内联 `role="status"` 文案冲突；错误页保留返回入口。
+- 验收：
+  - AC-31 状态完整 ✅：404（商品不存在/未知路径/越权订单）与错误边界（手工触发）有明确提示与返回/重试入口；空购物车（去逛逛）、空订单（暂无订单+去逛逛）、搜索无结果（关键词提示+清除筛选）均有明确文案；路由切换有加载状态；加购/改量/删除/清空有 Toast 即时反馈。
+- 决策/风险：
+  - 注册/登录/登出与下单成功通过页面跳转/内联提示反馈，未额外叠加 Toast，避免重复打扰。
+  - 通用加载骨架放在路由组；页面级更精细骨架留待 M4-05 性能优化评估。
+  - 本次改动未提交 Git。
+- 下一步：M4-03（未开始）。
+
+## 2026-12-18 · M4-03 无障碍基础 · 完成
+
+- 改动：
+  - 依赖：经用户批准，安装 `@axe-core/playwright@4.14.1` 到 devDependencies。
+  - 新增 [components/skip-link.tsx](components/skip-link.tsx)：前台/认证头部加入“跳到主要内容”跳过链接；`(store)` 布局、认证布局、404 与错误页 `<main>` 增加 `id="main-content"` + `tabIndex={-1}` 焦点目标。
+  - [app/globals.css](app/globals.css)：为零特异性 `:where(a, button, summary, input, select, textarea):focus-visible` 添加可见 outline（不覆盖组件自身的 focus ring）；增加 `prefers-reduced-motion` 降低动画/过渡与平滑滚动。
+  - 修复 axe 发现的可访问名称不匹配：移除 [components/store/site-header.tsx](components/store/site-header.tsx) 与 [app/(auth)/layout.tsx](app/(auth)/layout.tsx) 品牌链接的 `aria-label="Mini Mall Coffee 首页"`，改为可见文字 + `sr-only` “首页”，使可访问名称包含可见文本。
+  - 调整 loading 边界：删除 `app/(store)/loading.tsx`，将加载占位下移到 `app/(store)/(home)/loading.tsx`、`app/(store)/products/(list)/loading.tsx`、`app/(store)/orders/(list)/loading.tsx`、`app/(store)/cart/loading.tsx`、`app/(store)/checkout/loading.tsx`（首页/商品列表/订单列表页面移入对应 route group，URL 不变）；原因：组级 loading 会让带 `notFound()` 的商品详情/订单详情/成功页在流式响应时返回 HTTP 200 而不是 404。
+  - 测试：新增 [tests/e2e/a11y.spec.ts](tests/e2e/a11y.spec.ts)（4 个用例：公开关键页 axe 扫描零违规；登录后购物车/订单列表/详情/成功页/结算页/模拟支付弹窗 axe 扫描零违规；移动端展开导航/筛选 axe 扫描零违规；键盘走查——跳过链接、Tab 到搜索框输入并通过“应用筛选”Enter 提交、移动导航 Enter 展开，并断言焦点可见 outline/box-shadow）；新增 [tests/unit/contrast.test.ts](tests/unit/contrast.test.ts)（解析 `app/globals.css` 设计令牌，验证正文/次级文字/按钮/错误等 11 组对比度均 ≥4.5:1）；同步调整 [tests/e2e/status-feedback.spec.ts](tests/e2e/status-feedback.spec.ts) 的加载文案与 [tests/e2e/a11y.spec.ts](tests/e2e/a11y.spec.ts) 等待页面渲染完成后再键盘走查。
+  - 文档同步 README、CLAUDE.md、BACKLOG。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 13 files / 110 tests。
+  - `npm run test:integration` ✅ 4 files / 27 tests（测试分支）。
+  - `npm run build` ✅（路由列表保持 `/`、`/products`、`/orders` 等 URL 不变）。
+  - E2E：a11y 4 passed（公开 8 页 + 登录后 4 页 + 弹窗 + 移动展开态全部零 axe 违规；键盘走查通过）；static-pages 与 status-feedback 在 loading 边界调整后通过（期间发现组级 loading 令 404 变 200，移动边界后复测通过）；受头部/焦点样式影响的 auth/static/home/responsive 分组首轮 25 passed + 1 个 404 状态断言暴露上述 loading 问题，修复后已复测通过。
+  - 开发库复核并清理：库存无漂移、订单 0、购物车 0、仅 1 个种子管理员、0 个 E2E 测试用户；无残留服务进程。
+- 安全审查（可访问性与测试依赖）：
+  - 新增依赖经用户批准，仅用于 devDependencies 测试；未改动 schema/迁移/权限/服务端逻辑。
+  - axe 扫描规则限定 WCAG 2.1 A/AA（`wcag2a/wcag2aa/wcag21a/wcag21aa`）；弹窗扫描等待动画完成后执行，避免把过渡中透明度误报为对比度问题。
+  - 跳过链接、焦点样式与 reduced-motion 仅改善可用性，不改变表单/动作的安全边界；`main` 增加 tabIndex=-1 不影响常规 Tab 顺序。
+- 验收：
+  - AC-30 无障碍基础 ✅：表单控件均有可见 label（searchbox/textbox/checkbox/radio 等 axe label 规则零违规）；页面图片均有 alt（image-alt 零违规）；主要操作可通过键盘完成（跳过链接、搜索筛选提交、移动导航展开与跳转）；焦点状态可见（全局 outline + 组件 ring，键盘测试断言）；对比度达 WCAG AA（11 组设计令牌单测 + 全部关键页 axe color-contrast 零违规）；支持 prefers-reduced-motion。
+- 决策/风险：
+  - axe 作为 E2E 回归测试加入 devDependencies（架构文档指定 `@axe-core/playwright`）。
+  - loading 边界按路由下沉以保留 404 HTTP 状态码；后续新增带 `notFound()` 的详情路由时不要把 `loading.tsx` 放在其上层（已记 BACKLOG）。
+  - 未做完整读屏专项审计（PRD 明确 MVP 不做）；模态框后续动画测试可用 reducedMotion/animations 等待优化（已记 BACKLOG）。
+  - 本次改动未提交 Git。
+- 下一步：M4-04（未开始）。
+
+## 2026-12-18 · M4-04 安全加固 · 完成
+
+- 改动：
+  - [next.config.ts](next.config.ts)：全站安全响应头 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`、`Strict-Transport-Security: max-age=63072000; includeSubDomains`；`poweredByHeader: false`。
+  - 新增 [lib/auth-config.ts](lib/auth-config.ts)：解析/校验 `BETTER_AUTH_URL`（仅 http/https 根地址）、可选 `BETTER_AUTH_TRUSTED_ORIGINS`（逗号分隔、去重、仅合法 http/https origin）；https 才启用 `useSecureCookies`；Vercel 生产环境若 `BETTER_AUTH_URL` 非 https 返回明确错误并在 [lib/auth.ts](lib/auth.ts) 启动时抛出；`trustedOrigins` 使用解析后的列表，Better Auth 显式设置 `advanced.useSecureCookies`。
+  - [lib/auth-validation.ts](lib/auth-validation.ts)：认证端点改为白名单——仅放行 `/sign-up/email`、`/sign-in/email`、`/sign-out`、`/get-session`；其余 Better Auth 默认端点（`update-user`、`change-password`、`change-email`、`delete-user`、找回/重置密码、会话管理、账号列表等）统一返回 403 `MVP 不开放该账号功能。`。
+  - [app/api/auth/[...all]/route.ts](app/api/auth/[...all]/route.ts)：GET `/api/auth/get-session` 在 HTTP 响应中裁剪 `session.token`，保留 user/session 展示字段；服务端 `auth.api.getSession` 不变。
+  - [app/(store)/cart/actions.ts](app/(store)/cart/actions.ts)：`addToCartAction` 调整为第一行 `getSession()`（其余 Server Action 复查均为先鉴权/先校验，无越权写路径）。
+  - [.env.example](.env.example)：补充可选的 `BETTER_AUTH_TRUSTED_ORIGINS` 说明。
+  - [.github/workflows/ci.yml](.github/workflows/ci.yml)：在 build 后增加信息性 `npm audit --audit-level=high || true` 步骤（Prisma CLI 间接依赖 `effect` 的 3 个 high 仅能通过降级 Prisma 6 修复，不采纳）。
+  - 测试：新增 [tests/unit/auth-config.test.ts](tests/unit/auth-config.test.ts)（6 个用例：默认本地配置、https Secure Cookie、额外 origin 合并去重、非法 URL/origin、Vercel 生产 https 要求）；[tests/integration/auth.test.ts](tests/integration/auth.test.ts) 增加“密码哈希存储、响应不含密码、Set-Cookie HttpOnly/SameSite=Lax/本地无 Secure”用例；新增 [tests/e2e/security.spec.ts](tests/e2e/security.spec.ts)（3 个用例：安全响应头与 HTML/API 不含敏感配置、白名单外账号端点 403/404、昵称与地址脚本载荷按纯文本展示且不执行、URL 不含手机号/地址）；[tests/e2e/auth.spec.ts](tests/e2e/auth.spec.ts) 断言 HTTP `get-session` 响应不含 `session.token`。
+  - 文档同步 README、CLAUDE.md、BACKLOG。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 14 files / 116 tests。
+  - `npm run test:integration` ✅ 4 files / 28 tests（受守卫测试分支）。
+  - `npm run build` ✅。
+  - E2E：security.spec 3 passed；auth.spec 7 passed；protected-routes.spec 此前回归 8 passed（合计 15 passed）。
+  - 手工审计：`npm audit` 3 high 均为 `@prisma/config → effect` CLI 路径 ReDoS；`.env.local` / `.env.test.local` 权限 600；Git 仅跟踪 `.env.example`；`grep console.*` 确认应用代码无 PII 日志；安全响应头经真实 HTTP 响应验证。
+  - 开发库复核并清理：订单 0、购物车 0、仅 1 个种子管理员、0 个 E2E 测试用户；无残留服务进程。
+- 安全审查（高风险：认证/响应头/依赖，按检查清单）：
+  - **密码安全（AC-25）**：集成测试确认注册后 `Account.password` 为非明文哈希（长度 ≥64、不含原始密码），`signUpEmail`/`signInEmail`/`getSession` 响应均不含 password 字段。
+  - **会话与 Cookie**：本地 http 配置下 Set-Cookie 含 `HttpOnly`、`SameSite=Lax` 且不带 Secure；https baseURL 配置启用 `useSecureCookies` 与 `__Secure-` 前缀（单测覆盖）；7 天过期与登出失效沿用既有集成/E2E。
+  - **CSRF/来源**：`trustedOrigins` 使用校验后的 baseURL + 可选额外 origin，拒绝通配符/非 origin；Server Actions 同源 POST。
+  - **端点面**：白名单之外全部 403；注册/登录/登出/会话回归通过。
+  - **信息泄露**：HTTP `get-session` 裁剪 session.token；错误页仅展示 digest；页面 HTML/API 响应不含 `DATABASE_URL`/`BETTER_AUTH_SECRET`/`postgresql://`；手机号与地址不进入 URL、不写日志。
+  - **注入防护（AC-26）**：昵称 `<img src=x>` 与收货地址 `<img src=x onerror=...>` 在头部/成功页/订单详情按纯文本展示，不生成注入 img、不执行脚本（真实 Chromium 验证无 dialog、`window.__xss` 为 undefined）；Prisma 查询参数化。
+  - **传输与配置（AC-27）**：安全响应头/HSTS/关闭 X-Powered-By 已验证；Vercel 生产环境强制 https baseURL；前端不含敏感配置。公网 HTTPS 实际生效待 M4-06 部署后复核。
+  - **依赖漏洞**：`npm audit` 3 high 为 Prisma CLI 配置解析路径 `effect` ReDoS，运行时不受影响；修复需 Prisma 6 降级，保持 Prisma 7 并在 CI 输出信息性报告。
+- 验收：
+  - AC-25 密码安全 ✅（哈希存储、接口/页面不返回密码）。
+  - AC-26 注入防护 ✅（昵称/地址脚本载荷按纯文本展示、不执行）。
+  - AC-27 传输与配置 ✅（配置与本地验证部分：安全响应头、Secure Cookie 配置、HTTPS 要求、前端无密钥）；公网 HTTPS 待 M4-06 部署验收。
+- 决策/风险：
+  - CSP 与登录限流按 PRD 归为 P1，暂缓并记录 BACKLOG；登录/注册 Server Action 直调 `auth.api` 不经过 Better Auth HTTP 限流中间件的残余风险继续保留。
+  - `npm audit` 的 Prisma CLI 间接依赖公告暂无 Prisma 7 补丁，采用信息性 CI 步骤；后续随 Prisma 补丁升级。
+  - 改动未提交 Git。
+- 下一步：M4-05（未开始）。
+
+## 2026-12-18 · M4-05 性能与图片优化 · 完成
+
+- 改动：
+  - **字体与 CSS 优化**：原 `next/font` 同时加载 Noto Sans SC（400/500/700）与 Noto Serif SC（400/600/700），构建出 203 个字体文件（11MB）与两份各约 280KB 的字体 CSS；首页/列表一次请求 34–40 个字体切片（约 2.2–2.6MB），LCP 被拖到 9–15s。改为：中文正文/标题使用系统 CJK 字体栈（`PingFang SC / Microsoft YaHei / Songti SC / Noto Serif CJK SC / SimSun` 等），`app/layout.tsx` 仅通过 `next/font` 加载 Latin Noto Serif 变量字体（`subsets: ["latin"]`、`preload: true`、约 37KB）保留品牌/数字衬线气质。构建后 CSS 单文件约 54KB（压缩传输约 11KB），媒体目录 480KB/9 文件。
+  - **图片与 LCP**：[components/store/product-card.tsx](components/store/product-card.tsx) 增加 `priority` 属性（首个商品卡片 `loading="eager"` + `fetchPriority="high"`，其余默认 `lazy`），优化 `sizes`（`(min-width: 1280px) 270px, ...`）；首页与商品列表首个卡片传入 `priority`；[商品详情页](app/(store)/products/[slug]/page.tsx) 主图 `loading="eager"` + `fetchPriority="high"` + 精确 `sizes`；购物车/结算/订单列表/订单详情缩略图补充显式 `sizes`（96/56/48/64px）与 `loading="lazy"`。
+  - **CLS 修复**：[app/(store)/layout.tsx](app/(store)/layout.tsx) 的 `<main>` 增加 `min-h-[calc(100dvh-4rem)]`，避免流式加载骨架时页脚从视口内被内容推走造成布局偏移（桌面首页 CLS 0.248 → 0）。
+  - **图片资源核查**：12 张商品图均为 800×800 WebP，单张 11–15KB（总计 172KB），远低于 150KB/张目标，无需重新压缩；新增 [tests/unit/images.test.ts](tests/unit/images.test.ts) 校验 12 张图片存在、有效 WebP、大小 ≤150KB 且被种子商品引用。
+  - **查询索引检查**：新增 [tests/integration/query-index.test.ts](tests/integration/query-index.test.ts)，通过 `pg_indexes` 验证认证（email 唯一/小写唯一、Session/Account/Verification 索引）、Product（slug 唯一 + isActive×roast/origin/priceCents）、CartItem（userId+productId 唯一 + userId）、Order（orderNo/idempotencyKey 唯一 + userId/createdAt + status/createdAt）、OrderItem（orderId/productId）等 17 个查询关键索引确实存在。
+  - 文档同步 README、CLAUDE.md、BACKLOG。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 15 files / 118 tests。
+  - `npm run test:integration`：4 个既有文件 28 tests 通过 + 新增 `query-index.test.ts` 1 test 单独通过（合计 29 tests；首次 raw query 因 pg_indexes `name` 类型反序列化失败，已用 `::text` 修正并复测通过）。
+  - `npm run build` ✅。
+  - E2E（字体/图片/布局改动后回归）：home/products/product-detail/responsive 28 passed。
+  - **Lighthouse（生产 `npm run start`，用户批准通过 `npx` 临时运行，未新增项目依赖）**：
+    - 优化前首页移动端：Performance 73、LCP 14.9s、字体传输 2.2MB、CSS 215KB、FCP 2.1s；桌面 CLS 0.248。
+    - 优化后首页移动端：Performance **94**、FCP 0.91s、LCP 3.02s、TBT 83ms、CLS 0，Accessibility/Best Practices/SEO 均 100。
+    - 优化后商品列表移动端：Performance **99**、FCP 0.91s、LCP 2.26s、CLS 0，其余三类 100。
+    - 优化后首页桌面：Performance **100**、FCP 0.25s、LCP 0.68s、TBT 0ms、CLS 0，其余三类 100。
+    - 首页移动端 LCP 约 3.0s（PRD 目标值 3 秒，非硬性门槛）；字体仅 Latin Noto Serif 约 37KB，脚本约 195–203KB，商品图片约 34–63KB。
+  - 无残留生产服务进程；本次未创建 E2E 用户，开发库保持 1 个种子管理员、0 订单/购物车。
+- 安全审查（性能改动，非高风险）：
+  - 未新增项目依赖（Lighthouse 仅 npx 临时运行）；未改动 schema/迁移/权限/服务端逻辑。
+  - 字体改为系统栈不引入外部运行时请求；`next/image` 仍使用本地图片并保留 alt/尺寸参数；Lighthouse 四类评分均 100（无障碍、最佳实践、SEO）。
+- 验收：
+  - PRD 10.2 性能目标 ✅：首页/列表主要内容在模拟 4G 下约 3.0s/2.3s 可见（目标值，不作为硬性门槛）；CLS 0；无阻断脚本错误；图片 alt 与尺寸完整，无破图；12 张 WebP 均 ≤15KB。
+  - 交付物：`next/image` 尺寸/sizes/懒加载 ✅；WebP ≤150KB ✅（11–15KB）；查询索引检查 ✅（17 个关键索引实库校验）；Lighthouse 主页面跑分 ✅（性能 94/99/100，其余 100）。
+- 决策/风险：
+  - 为达到移动端性能目标，中文 Web 字体改用系统 CJK 字体栈；保留 `next/font` 加载轻量 Latin Noto Serif；视觉差异主要在 Linux/无中文字体环境的标题衬线表现，macOS/Windows/iOS/Android 使用系统宋体/黑体栈。
+  - 商品列表当前 12 款商品 + 内存筛选，未新增 `(isActive, createdAt)` 索引迁移；如商品规模增长再评估（已记 BACKLOG）。
+  - Lighthouse 报告文件位于 gitignored `test-results/lighthouse-*.json`；首页移动端性能仍有波动空间（围绕 94–99）。
+  - 本次改动未提交 Git。
+- 下一步：M4-06（未开始）。

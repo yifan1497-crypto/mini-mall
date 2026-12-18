@@ -21,7 +21,7 @@ export default function Error({
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteHeader />
-      <main id="main-content" className="flex flex-1 items-center">
+      <main id="main-content" tabIndex={-1} className="flex flex-1 items-center outline-none">
         <section
           aria-labelledby="error-heading"
           className="mx-auto flex w-full max-w-6xl flex-col items-center px-gutter py-section text-center"
@@ -40,7 +40,13 @@ export default function Error({
           </h1>
           <p className="mt-4 max-w-md text-base leading-8 text-muted-foreground">
             加载这个页面时发生了错误。你可以重试，或者先返回首页、逛逛商品列表。
+            如果问题持续出现，请稍后再试。
           </p>
+          {error.digest ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              错误编号：{error.digest}
+            </p>
+          ) : null}
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Button type="button" onClick={() => retry()}>
               <RotateCcw aria-hidden="true" />

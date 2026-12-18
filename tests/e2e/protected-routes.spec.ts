@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { CHECKOUT_NOTICES } from "../../lib/checkout-validation";
 
 const BASE_URL = "http://localhost:3000";
 const PASSWORD = "password123";
@@ -96,10 +97,10 @@ test.describe("受保护路由与会话（M2-02）", () => {
       page.getByRole("heading", { level: 1, name: "购物车" }),
     ).toBeVisible();
 
+    // 空购物车访问结算页按 M3-01 规则退回购物车并提示。
     await page.goto("/checkout");
-    await expect(
-      page.getByRole("heading", { level: 1, name: "结算" }),
-    ).toBeVisible();
+    await expect(page).toHaveURL(`${BASE_URL}/cart?notice=empty`);
+    await expect(page.getByText(CHECKOUT_NOTICES.empty)).toBeVisible();
 
     await logoutViaMenu(page);
     await expect(page).toHaveURL(`${BASE_URL}/`);
@@ -119,9 +120,9 @@ test.describe("受保护路由与会话（M2-02）", () => {
     await expect(page).toHaveURL(`${BASE_URL}/`, { timeout: 15000 });
     await logoutViaMenu(page);
 
-    await page.goto("/checkout");
-    await expect(page).toHaveURL(/\/login\?next=%2Fcheckout$/);
-    expect(new URL(page.url()).searchParams.get("next")).toBe("/checkout");
+    await page.goto("/cart");
+    await expect(page).toHaveURL(/\/login\?next=%2Fcart$/);
+    expect(new URL(page.url()).searchParams.get("next")).toBe("/cart");
 
     // 先输错密码，确认错误后 next 仍保留，正确登录后依然回到原页面。
     await page.getByLabel("邮箱").fill(email);
@@ -130,14 +131,14 @@ test.describe("受保护路由与会话（M2-02）", () => {
     await expect(page.locator("form p[role=alert]")).toHaveText(
       "邮箱或密码错误",
     );
-    await expect(page.locator('input[name="next"]')).toHaveValue("/checkout");
+    await expect(page.locator('input[name="next"]')).toHaveValue("/cart");
 
     await page.getByLabel("密码").fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
 
-    await expect(page).toHaveURL(`${BASE_URL}/checkout`, { timeout: 15000 });
+    await expect(page).toHaveURL(`${BASE_URL}/cart`, { timeout: 15000 });
     await expect(
-      page.getByRole("heading", { level: 1, name: "结算" }),
+      page.getByRole("heading", { level: 1, name: "购物车" }),
     ).toBeVisible();
   });
 
@@ -186,7 +187,7 @@ test.describe("受保护路由与会话（M2-02）", () => {
     }
   });
 
-  for (const width of [360, 768, 1024]) {
+  for (const width of [360, 768, 1024, 1440]) {
     test(`宽度 ${width} 登录页与受保护页跳转无横向滚动`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
 

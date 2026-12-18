@@ -59,3 +59,8 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Audit dependencies (informational)
+        # 架构文档要求 npm audit 为信息性：Prisma CLI 间接依赖 effect 的 high 公告
+        # 只能通过降级到 Prisma 6 修复（跨大版本，不采纳），这里输出报告但不阻塞构建。
+        run: npm audit --audit-level=high || true

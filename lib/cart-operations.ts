@@ -234,6 +234,18 @@ export async function clearCart(userId: string): Promise<{ deletedCount: number 
   return { deletedCount: deleted.count };
 }
 
+/** 当前用户购物车总件数（各商品数量之和），用于导航角标。 */
+export async function getCartItemCountForUser(
+  userId: string,
+): Promise<number> {
+  const result = await prisma.cartItem.aggregate({
+    where: { userId },
+    _sum: { quantity: true },
+  });
+
+  return result._sum.quantity ?? 0;
+}
+
 /** 读取当前用户购物车并附带小计与库存/下架可用状态。 */
 export async function getCartForUser(
   userId: string,

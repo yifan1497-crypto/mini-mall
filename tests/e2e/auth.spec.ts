@@ -91,7 +91,9 @@ test.describe("注册、登录与登出（M2-01）", () => {
     await page.getByLabel("确认密码").fill(PASSWORD);
     await page.getByRole("button", { name: "注册", exact: true }).click();
 
-    await expect(page).toHaveURL("http://localhost:3000/");
+    await expect(page).toHaveURL("http://localhost:3000/", {
+      timeout: 15000,
+    });
     await expect(page.getByText(nickname).first()).toBeVisible();
 
     // 邮箱已规范化为小写，会话有效期约 7 天。
@@ -100,6 +102,8 @@ test.describe("注册、登录与登出（M2-01）", () => {
     expect(session.user.email).toBe(email.toLowerCase());
     expect(session.user.name).toBe(nickname);
     expect(session.user.role).toBe("USER");
+    // HTTP get-session 响应不暴露 session.token。
+    expect(session.session).not.toHaveProperty("token");
     const remainingDays =
       (new Date(session.session.expiresAt).getTime() - Date.now()) /
       (24 * 60 * 60 * 1000);
@@ -115,9 +119,13 @@ test.describe("注册、登录与登出（M2-01）", () => {
 
     // 已登录访问登录/注册页跳回首页。
     await page.goto("/login");
-    await expect(page).toHaveURL("http://localhost:3000/");
+    await expect(page).toHaveURL("http://localhost:3000/", {
+      timeout: 15000,
+    });
     await page.goto("/register");
-    await expect(page).toHaveURL("http://localhost:3000/");
+    await expect(page).toHaveURL("http://localhost:3000/", {
+      timeout: 15000,
+    });
 
     // 用户菜单：我的订单、退出登录；普通用户没有后台管理。
     await openUserMenu(page);
@@ -130,7 +138,9 @@ test.describe("注册、登录与登出（M2-01）", () => {
 
     // 登出：回到首页并显示未登录状态。
     await logoutViaMenu(page);
-    await expect(page).toHaveURL("http://localhost:3000/");
+    await expect(page).toHaveURL("http://localhost:3000/", {
+      timeout: 15000,
+    });
     await expect(page.getByText(nickname)).toHaveCount(0);
     expect(await (await page.request.get("/api/auth/get-session")).json()).toBe(
       null,
@@ -166,7 +176,9 @@ test.describe("注册、登录与登出（M2-01）", () => {
     await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
     await page.getByLabel("确认密码").fill(PASSWORD);
     await page.getByRole("button", { name: "注册", exact: true }).click();
-    await expect(page).toHaveURL("http://localhost:3000/");
+    await expect(page).toHaveURL("http://localhost:3000/", {
+      timeout: 15000,
+    });
     await expect(page.getByText(nickname).first()).toBeVisible();
 
     await logoutViaMenu(page);
@@ -206,7 +218,9 @@ test.describe("注册、登录与登出（M2-01）", () => {
     await page.getByLabel("邮箱").fill(email.toUpperCase());
     await page.getByLabel("密码").fill(PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
-    await expect(page).toHaveURL("http://localhost:3000/");
+    await expect(page).toHaveURL("http://localhost:3000/", {
+      timeout: 15000,
+    });
     await expect(page.getByText(nickname).first()).toBeVisible();
 
     await page.reload();
@@ -216,7 +230,7 @@ test.describe("注册、登录与登出（M2-01）", () => {
     ).toHaveCount(0);
   });
 
-  for (const width of [360, 768, 1024]) {
+  for (const width of [360, 768, 1024, 1440]) {
     test(`宽度 ${width} 注册/登录页无横向滚动`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
 

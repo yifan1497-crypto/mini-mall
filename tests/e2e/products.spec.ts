@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("商品列表与卡片（M1-03）", () => {
-  for (const width of [360, 768, 1024]) {
+  for (const width of [360, 768, 1024, 1440]) {
     test(`宽度 ${width} 展示 12 款商品且无横向滚动`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/products");

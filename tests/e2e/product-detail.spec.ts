@@ -110,7 +110,7 @@ test.describe("商品详情（M1-05）", () => {
     expect(response?.status()).toBe(404);
   });
 
-  for (const width of [360, 768, 1024]) {
+  for (const width of [360, 768, 1024, 1440]) {
     test(`宽度 ${width} 详情页无横向滚动`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/products/ethiopia-yirgacheffe-washed");

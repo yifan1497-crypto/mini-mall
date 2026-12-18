@@ -52,6 +52,14 @@ function assertPositiveQuantity(value: number): void {
   }
 }
 
+/**
+ * 导航角标文案：显示购物车总件数，超过 99 件显示 99+。
+ */
+export function formatCartBadgeCount(count: number): string {
+  assertNonNegativeInteger(count, "购物车件数");
+  return count > CART_QUANTITY_MAX ? "99+" : String(count);
+}
+
 /** 解析表单中的数量：仅接受 1~99 的整数（数字或纯数字字符串）。 */
 export function parseCartQuantity(value: unknown): number | null {
   let parsed: number;

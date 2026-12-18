@@ -18,7 +18,7 @@
 ### S0-05 独立审查残余（2026-12-11）
 
 - 独立审查无 P0。以下不阻塞 S0-05，但需在后续任务处理：
-  - **P1 端点面**：`/change-password`、`/change-email` 等 Better Auth 默认端点仍开放；MVP 只明确了“资料编辑”不做，端点面盘点按原计划在 M4-04 处理。
+  - [x] **P1 端点面**：M4-04 已改为认证端点白名单，仅开放注册/登录/登出/读取会话，其余默认端点服务端 403。
   - **P2 种子原子性**：创建管理员后，角色更新与会话清理是两次独立写入；极端崩溃可能留下未使用的 Session。当前种子进程会丢弃令牌，风险低；M4-06 部署前复核。
   - **P2 种子环境守卫**：开发 seed 没有生产库守卫（测试 seed 有）；生产种子按 M4-06 流程人工执行，不提前加限制。
   - **P2 测试库识别**：守卫以 `neon.branch_id` 作为正向标识，但连接串本身不含分支名；仍需人工从 `test` 分支复制 Branch ID。
@@ -38,12 +38,14 @@
 
 ## M4-04 安全加固
 
-- [ ] **`/get-session` 返回 `session.token`**：JSON 可被 JavaScript 读取，削弱 HttpOnly 的纵深防御。评估避免客户端调用该端点、或在自定义路由中裁剪响应；需确认 Better Auth 客户端兼容性。
-- [ ] **Better Auth 端点面盘点**：确认 `change-password`、`set-password`、`list-sessions`、`revoke-session` 等默认端点是否符合 MVP 范围；需要时通过 hooks 禁用。
-- [ ] **npm audit**：`effect` 间接 ReDoS（Prisma CLI 配置路径）仍为 3 个 high；随 Prisma 补丁升级处理，不要用 `--force` 降级到 Prisma 6。
-- [ ] 安全响应头、CSP、HSTS 等按 M4-04 原计划实现。
+- [x] **`/get-session` 返回 `session.token`**：已在 auth route handler 的 HTTP 响应中裁剪 `session.token`（服务端 `auth.api.getSession` 不变），`auth.spec.ts` 断言响应不含 token。
+- [x] **Better Auth 端点面盘点**：已改为白名单，仅 `/sign-up/email`、`/sign-in/email`、`/sign-out`、`/get-session`；其他账号端点 E2E 验证返回 403/404。
+- [x] 安全响应头与 HSTS：`next.config.ts` 已配置 `X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`、HSTS，关闭 `X-Powered-By`。
+- [ ] **CSP（P1）**：按任务/PRD 暂缓；引入时需评估 Next.js 内联脚本（nonce/hash）与 `next/image`。
+- [ ] **npm audit**：`effect` 间接 ReDoS（Prisma CLI 配置路径）仍为 3 个 high；随 Prisma 补丁升级处理，不要用 `--force` 降级到 Prisma 6；CI 已加信息性 `npm audit --audit-level=high || true` 步骤。
 - [ ] 登录限流/暴力破解按 PRD 属 P1；生产默认限流保持，不提前实现锁定/验证码。
 - [ ] 登录/注册 Server Action 直接调用 `auth.api`，不经过 Better Auth `/api/auth/*` HTTP 路由的默认限流中间件；如需生产限流，应在 Action 层实现或改为经 handler 调用，按 P1 评估。
+- [ ] HTTPS 实际传输与 HSTS 生效需在 M4-06 公网部署后复核。
 
 ## M4-05 性能与图片优化
 
@@ -51,8 +53,8 @@
 
 ## M4-06 部署上线
 
-- [ ] 生产 `BETTER_AUTH_URL` 必须为 `https://`，否则 Better Auth 可能不设置 Secure/`__Secure-` Cookie；部署前增加检查或显式 `advanced.useSecureCookies: true`。
-- [ ] Vercel Preview 的动态域名加入 `trustedOrigins`（如 `VERCEL_URL`/分支域名），否则预览环境认证 POST 会被 403。
+- [ ] 生产 `BETTER_AUTH_URL` 必须为 `https://`（M4-04 已在 Vercel 生产环境对非 https 显式报错，并依据 https 启用 `useSecureCookies`）；部署时仍需在 Vercel 环境变量中正确配置并复核 `__Secure-` Cookie。
+- [ ] Vercel Preview 的动态域名通过 `BETTER_AUTH_TRUSTED_ORIGINS` 配置（M4-04 已支持逗号分隔合法 origin），部署时补充环境变量，否则预览环境认证 POST 会被 403。
 - [ ] 将 `SEED_ADMIN_EMAIL` 从 `.env.example` 的示例地址改为真实管理员邮箱；该地址不是密钥，但示例域名不适合生产。
 - [ ] 决定管理员 `emailVerified` 策略；当前关闭邮箱验证，管理员为 `false`，未来启用验证需迁移为已验证。
 - [ ] 在 Vercel 环境变量中配置轮换后的 `BETTER_AUTH_SECRET` 与 `SEED_ADMIN_PASSWORD`，绝不提交到 Git。
@@ -69,7 +71,7 @@
 - [ ] `shadcn`、`cn` 被 shadcn CLI 写入运行时依赖，属依赖整理项，非安全问题。
 - [ ] `docs/TASKS.md` 末尾多余空行；该文档属确认文档，修改需单独批准。
 - [ ] `next-env.d.ts` 被 `.gitignore` 忽略；Next 官方通常建议入库，当前会重建，无功能影响，评估是否调整。
-- [ ] 引入 `zod` 作为直接依赖并统一表单/参数校验（架构文档提到 Zod；目前 `zod` 仅为传递依赖，M1-04 沿用 `lib/auth-validation.ts` 的手写纯函数校验）；新增依赖需用户批准，M2 表单或 M5 后台前评估。
+- [x] 引入 `zod` 作为直接依赖（M3-01 经用户批准添加 `zod@4.6.7`，结算收货表单使用 Zod schema）；M1 筛选与认证表单仍为手写纯函数，后续可按需统一迁移。
 
 ## M1 代码审查遗留（待后续验收处理）
 
@@ -82,6 +84,36 @@
 - [ ] 商品列表未按 ARCHITECTURE §7.1 使用 Zod 与 Prisma `where` 组合（手写解析 + 内存过滤），需批准更新架构说明或引入依赖对齐。
 - [ ] 详情页占位说明用 `aria-describedby` 关联禁用按钮，键盘/读屏不可达；需改为可聚焦容器或可见关联文本。
 - [ ] E2E 依赖 dev 数据库精确数量（12 款、24 个数量选项等），需隔离到受守卫测试分支和/或改为结构性断言。
-- [ ] M2-01~M2-03 E2E 会在开发库创建 `e2e-m201-*` / `e2e-m202-*` / `e2e-m203-*` 测试用户与购物车项（每次运行唯一邮箱），需随 E2E 隔离到测试分支或增加清理机制。
-- [ ] Playwright 默认 16 workers 本地并行访问 Neon dev 库时偶发 WebSocket 网络错误（页面报错/动作卡住）；本地可用 `npx playwright test --workers=4` 稳定通过，待 E2E 隔离到测试分支后复测并发。
+- [ ] M2-01~M2-04 E2E 会在开发库创建 `e2e-m201-*` ~ `e2e-m205-*` / `e2e-m301-*` / `e2e-m303-*` ~ `e2e-m306-*` / `e2e-m402-*` ~ `e2e-m404-*` 测试用户与购物车项（每次运行唯一邮箱），需随 E2E 隔离到测试分支或增加清理机制。M2-04 的 `cart-page.spec.ts` 为构造库存不足/售罄/角标 99+ 边界，直接通过 Neon HTTP 执行参数化 SQL 写入并清理当前测试用户的购物车项，不修改商品数据。M3-03/M3-04/M3-06 的 `order.spec.ts` / `order-success.spec.ts` / `m3-flow.spec.ts` 会短暂修改 `yunnan-lincang-washed` / `colombia-cauca-washed` / `guatemala-huehuetenango-honey` / `ethiopia-harar-natural` / `colombia-huila-washed` / `guatemala-antigua-washed` 库存并在 `finally` 恢复、删除测试订单与购物车项；待 E2E 隔离到测试分支后移除这些生产开发库副作用。
+- [ ] Playwright 默认 16 workers 本地并行访问 Neon dev 库时偶发 WebSocket 网络错误（页面报错/动作卡住）；M2-05 已将认证注册/登录跳转断言等待放宽到 15 秒，`--workers=2` 全量 57 用例稳定通过；待 E2E 隔离到测试分支后复测更高并发。
 - [ ] `lib/seed-products.ts` 哥伦比亚 娜玲珑 日晒描述错字“带到一点香草般的甜美尾韵”应改为“带出/带有”。
+
+## M3 代码审查遗留
+
+- [ ] `lib/order-operations.ts` 在事务内先读取商品快照再条件扣减；M5 允许管理员编辑价格时，若与下单并发，订单可能使用扣减前读取的旧价格。M5 前评估在扣减后重读商品或使用 `UPDATE ... RETURNING` 原子获取快照/价格。
+- [ ] `Order.idempotencyKey` 目前是全局唯一约束（UUID 生成，碰撞概率极低），跨用户误撞时返回通用冲突；如需多租户语义可在后续迁移为 `(userId, idempotencyKey)` 复合唯一。
+- [ ] `formatOrderNo` 当日序号超过 9999 时输出 5 位序号（保持唯一）；如业务要求严格 4 位需明确溢出策略（拒绝或扩位）。
+
+## M3-04 后续衔接
+
+- [x] 下单成功页“查看订单”已由 M3-05 直接链接到 `/orders/[orderId]` 订单详情。
+
+## M4-01 遗留
+
+- [ ] 移动端触控尺寸已覆盖导航、筛选、加购、购物车与结算主按钮；对话框取消/确认等次级按钮仍使用默认高度，M4-03 无障碍基础阶段统一审计。
+- [ ] 移动端筛选面板在提交/清除后按新 URL 重新挂载并默认收起；若用户反馈不便，可评估保留展开状态（需客户端状态同步 URL）。
+
+## M4-02 遗留
+
+- [ ] 路由级 `loading.tsx` 目前为通用骨架；M4-05 性能优化阶段可按页面（商品列表/详情/订单）提供更贴近版式的骨架或 Suspense 分区。
+
+## M4-03 遗留
+
+- [ ] 路由级 loading 边界放在 `(home)` / `products/(list)` / `orders/(list)` / `cart` / `checkout` 等不含 `notFound()` 的段；后续新增带 404 的详情路由时不要把 loading 放在其上层，避免流式响应把 404 变成 HTTP 200。
+- [ ] axe 弹窗扫描需等待开/关动画完成（测试中等待 300ms）；后续如引入更多动画模态框可在测试里改用 `reducedMotion` 模拟或等待 `element.getAnimations()`。
+
+## M4-05 后续优化
+
+- [ ] 若商品规模明显增长，评估为商品列表排序补充 `Product (isActive, createdAt, slug)` 索引（当前 12 款商品且内存筛选，无需新增迁移）；当前 `isActive+roast/origin/priceCents` 索引已存在并由集成测试验证。
+- [ ] 中文 Web 字体已改为系统 CJK 字体栈以消除 2MB+ 字体加载；若未来品牌需要自定义中文字体，应先评估按需子集化/仅首屏字符子集方案再引入。
+- [ ] 首页移动端 Lighthouse 性能 94（LCP 约 3.0s，接近 3 秒目标值）；如后续引入新组件需继续保持字体/首屏图片预算。

@@ -24,9 +24,21 @@ export function resolveAuthSecret(raw: string | undefined): string {
   return secret;
 }
 
-/** MVP 不开放资料编辑：拒绝该端点及其子路径。 */
+/**
+ * MVP 认证端点白名单：只开放注册、登录、登出与读取会话。
+ * 其他默认端点（资料编辑、改密码/邮箱、删除账号、找回/重置密码、会话管理等）
+ * 在服务端统一拒绝，避免仅靠 UI 隐藏。
+ */
+export const ALLOWED_AUTH_PATHS = new Set([
+  "/sign-up/email",
+  "/sign-in/email",
+  "/sign-out",
+  "/get-session",
+]);
+
 export function isForbiddenAuthPath(path: string): boolean {
-  return path === "/update-user" || path.startsWith("/update-user/");
+  const normalized = path.split("?")[0];
+  return !ALLOWED_AUTH_PATHS.has(normalized);
 }
 
 export type SignUpPayloadResult =
@@ -46,7 +58,7 @@ export function decideAuthRequest(
   body: unknown,
 ): AuthRequestDecision {
   if (isForbiddenAuthPath(path)) {
-    return { action: "forbidden", message: "MVP 不开放资料编辑。" };
+    return { action: "forbidden", message: "MVP 不开放该账号功能。" };
   }
 
   if (path !== "/sign-up/email" || !body) {

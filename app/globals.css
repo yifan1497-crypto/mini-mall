@@ -48,13 +48,15 @@
 /*
  * Mini Mall 设计令牌
  * 米白底 + 深棕文字，衬线标题 + 无衬线正文。
- * --font-body / --font-display 由 next/font 在根布局注入。
+ * 中文使用系统 CJK 字体栈避免加载 MB 级 Web 字体；
+ * --font-display 由 next/font（Latin Noto Serif）在根布局注入。
  */
 @theme {
-  --font-sans: var(--font-body), ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --font-heading: var(--font-display), "Songti SC", "Noto Serif CJK SC",
-    "SimSun", serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+    sans-serif;
+  --font-heading: var(--font-display), "Songti SC", "STSong",
+    "Noto Serif CJK SC", "Noto Serif SC", "SimSun", serif;
 
   --spacing-gutter: 1.25rem;
   --spacing-section: 4.5rem;
@@ -124,5 +126,21 @@
   ::selection {
     background-color: var(--color-sand);
     color: var(--color-espresso);
+  }
+
+  :where(a, button, summary, input, select, textarea):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

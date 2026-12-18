@@ -34,6 +34,9 @@ test.describe("搜索与筛选（M1-04）", () => {
 
     await expect(page.getByRole("article")).toHaveCount(0);
     await expect(page.getByText("没有找到符合条件的咖啡豆")).toBeVisible();
+    await expect(
+      page.getByText("没有找到与“不存在的风味”匹配的咖啡豆"),
+    ).toBeVisible();
 
     await page.getByRole("link", { name: "清除全部筛选" }).first().click();
     await expect(page).toHaveURL(/\/products$/);

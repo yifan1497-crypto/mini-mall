@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ClearFiltersLink } from "@/components/store/clear-filters-link";
 import { Input } from "@/components/ui/input";
@@ -9,21 +13,46 @@ import {
   type ProductFilters,
 } from "@/lib/filters";
 
-const checkboxClassName = "size-4 shrink-0 accent-primary";
+const checkboxClassName = "size-5 shrink-0 accent-primary md:size-4";
+const optionLabelClassName =
+  "inline-flex min-h-11 items-center gap-2 text-sm md:min-h-0";
 
 export function ProductFiltersForm({
   filters,
 }: {
   filters: ProductFilters;
 }) {
+  const [open, setOpen] = useState(false);
+
   return (
-    <form
-      method="get"
-      action="/products"
-      aria-label="筛选条件"
-      className="mt-8 rounded-xl border border-border/70 bg-card/50 p-4 sm:p-5"
-    >
-      <div className="flex flex-col gap-5">
+    <div className="mt-8 rounded-xl border border-border/70 bg-card/50">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="product-filters-panel"
+        onClick={() => setOpen((value) => !value)}
+        className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm font-medium text-foreground md:hidden"
+      >
+        <span className="flex items-center gap-2">
+          <SlidersHorizontal className="size-4" aria-hidden="true" />
+          筛选与搜索
+        </span>
+        <ChevronDown
+          className={`size-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
+      </button>
+
+      <div
+        id="product-filters-panel"
+        className={`${open ? "block" : "hidden"} p-4 sm:p-5 md:block`}
+      >
+        <form
+          method="get"
+          action="/products"
+          aria-label="筛选条件"
+          className="flex flex-col gap-5"
+        >
         <div className="flex flex-col gap-2">
           <label htmlFor="product-search" className="text-sm font-medium">
             搜索
@@ -46,7 +75,7 @@ export function ProductFiltersForm({
               {ROAST_LEVELS.map((roast) => (
                 <label
                   key={roast}
-                  className="inline-flex items-center gap-2 text-sm"
+                  className={optionLabelClassName}
                 >
                   <input
                     type="checkbox"
@@ -67,7 +96,7 @@ export function ProductFiltersForm({
               {ORIGINS.map((origin) => (
                 <label
                   key={origin}
-                  className="inline-flex items-center gap-2 text-sm"
+                  className={optionLabelClassName}
                 >
                   <input
                     type="checkbox"
@@ -85,7 +114,7 @@ export function ProductFiltersForm({
           <fieldset className="min-w-0">
             <legend className="text-sm font-medium">价格</legend>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
-              <label className="inline-flex items-center gap-2 text-sm">
+              <label className={optionLabelClassName}>
                 <input
                   type="radio"
                   name="price"
@@ -98,7 +127,7 @@ export function ProductFiltersForm({
               {PRICE_RANGES.map((range) => (
                 <label
                   key={range}
-                  className="inline-flex items-center gap-2 text-sm"
+                  className={optionLabelClassName}
                 >
                   <input
                     type="radio"
@@ -114,13 +143,16 @@ export function ProductFiltersForm({
           </fieldset>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit">应用筛选</Button>
-          <Button asChild variant="outline">
-            <ClearFiltersLink>清除全部筛选</ClearFiltersLink>
-          </Button>
-        </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" className="h-11 sm:h-8">
+              应用筛选
+            </Button>
+            <Button asChild variant="outline" className="h-11 sm:h-8">
+              <ClearFiltersLink>清除全部筛选</ClearFiltersLink>
+            </Button>
+          </div>
+        </form>
       </div>
-    </form>
+    </div>
   );
 }

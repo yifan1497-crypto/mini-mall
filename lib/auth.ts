@@ -2,6 +2,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
+import { resolveAuthSecurityConfig } from "@/lib/auth-config";
 import { prisma } from "@/lib/db";
 import {
   decideAuthRequest,
@@ -10,11 +11,20 @@ import {
 
 const secret = resolveAuthSecret(process.env.BETTER_AUTH_SECRET);
 
-const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+const authConfig = resolveAuthSecurityConfig({
+  baseURL: process.env.BETTER_AUTH_URL,
+  trustedOriginsEnv: process.env.BETTER_AUTH_TRUSTED_ORIGINS,
+  nodeEnv: process.env.NODE_ENV,
+  isVercel: process.env.VERCEL === "1",
+});
+
+if (authConfig.productionHttpsError) {
+  throw new Error(authConfig.productionHttpsError);
+}
 
 export const auth = betterAuth({
   secret,
-  baseURL,
+  baseURL: authConfig.baseURL,
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
@@ -45,7 +55,7 @@ export const auth = betterAuth({
       const decision = decideAuthRequest(ctx.path, ctx.body);
 
       if (decision.action === "forbidden") {
-        // PRD §6.4：MVP 不做资料编辑，直接关闭 update-user 端点。
+        // M4-04：只允许白名单内的注册/登录/登出/读取会话端点，其余账号管理端点全部拒绝。
         throw new APIError("FORBIDDEN", { message: decision.message });
       }
 
@@ -66,7 +76,11 @@ export const auth = betterAuth({
       return;
     }),
   },
-  trustedOrigins: [baseURL],
+  trustedOrigins: authConfig.trustedOrigins,
+  advanced: {
+    // 显式：生产 https 地址启用 Secure + __Secure- 会话 Cookie；本地 http 调试保持可用。
+    useSecureCookies: authConfig.useSecureCookies,
+  },
   // nextCookies() 必须是最后一个插件，让 Server Action 能写入会话 Cookie。
   plugins: [nextCookies()],
 });

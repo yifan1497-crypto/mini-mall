@@ -1,20 +1,17 @@
 import type { Metadata } from "next";
-import { Noto_Sans_SC, Noto_Serif_SC } from "next/font/google";
+import { Noto_Serif } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
-const bodyFont = Noto_Sans_SC({
-  variable: "--font-body",
-  weight: ["400", "500", "700"],
-  display: "swap",
-  preload: false,
-});
-
-const displayFont = Noto_Serif_SC({
+// 中文 Web 字体（Noto Sans/Serif SC）会被拆成上百个 unicode-range 切片，
+// 实际页面一次加载 30+ 个字体文件（>2MB），严重拖慢 LCP。
+// 性能优化后：中文正文/标题使用系统 CJK 字体栈（见 globals.css），
+// next/font 仅加载轻量的 Latin 衬线字体用于品牌与数字的衬线气质。
+const displayFont = Noto_Serif({
+  subsets: ["latin"],
   variable: "--font-display",
-  weight: ["400", "600", "700"],
   display: "swap",
-  preload: false,
+  preload: true,
 });
 
 export const metadata: Metadata = {
@@ -27,10 +24,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="zh-CN"
-      className={`${bodyFont.variable} ${displayFont.variable}`}
-    >
+    <html lang="zh-CN" className={displayFont.variable}>
       <body className="flex min-h-dvh flex-col bg-background text-foreground antialiased">
         {children}
         <Toaster position="top-center" />

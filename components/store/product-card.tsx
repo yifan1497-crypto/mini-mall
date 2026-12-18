@@ -20,9 +20,12 @@ export type ProductCardData = {
 export function ProductCard({
   product,
   headingLevel = 3,
+  priority = false,
 }: {
   product: ProductCardData;
   headingLevel?: 2 | 3;
+  /** 首屏 LCP 候选图片使用 eager + 高优先级加载。 */
+  priority?: boolean;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const stockStatus = getStockStatus(product.stock);
@@ -41,7 +44,9 @@ export function ProductCard({
           alt={`${product.name} 咖啡豆主图`}
           width={800}
           height={800}
-          sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+          sizes="(min-width: 1280px) 270px, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
           className="aspect-square w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
         />
         <div className="flex flex-1 flex-col gap-2 p-4">

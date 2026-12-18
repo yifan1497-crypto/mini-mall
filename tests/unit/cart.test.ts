@@ -3,6 +3,7 @@ import {
   calculateCartSummary,
   calculateLineTotalCents,
   clampCartQuantity,
+  formatCartBadgeCount,
   getCartAvailabilityMessage,
   getCartItemAvailability,
   isCartItemPurchasable,
@@ -174,5 +175,21 @@ describe("购物车可用状态与金额（M2-03）", () => {
     expect(() => calculateLineTotalCents(-1, 1)).toThrow(RangeError);
     expect(() => calculateLineTotalCents(100, 0)).toThrow(RangeError);
     expect(() => calculateLineTotalCents(100, 1.5)).toThrow(RangeError);
+  });
+});
+
+describe("购物车角标计数（M2-04）", () => {
+  it("0~99 显示原数字，超过 99 显示 99+，拒绝非法输入", () => {
+    expect(formatCartBadgeCount(0)).toBe("0");
+    expect(formatCartBadgeCount(1)).toBe("1");
+    expect(formatCartBadgeCount(99)).toBe("99");
+    expect(formatCartBadgeCount(100)).toBe("99+");
+    expect(formatCartBadgeCount(999)).toBe("99+");
+
+    for (const invalid of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => formatCartBadgeCount(invalid), String(invalid)).toThrow(
+        RangeError,
+      );
+    }
   });
 });

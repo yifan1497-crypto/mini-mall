@@ -66,17 +66,21 @@ export async function addToCartAction(
   _prevState: AddToCartState,
   formData: FormData,
 ): Promise<AddToCartState> {
-  const slug = readFormString(formData, "slug").trim();
   const session = await getSession();
 
   if (!session) {
     // 未登录先引导登录，登录后回到原商品页，不自动加购。
+    const redirectSlug = readFormString(formData, "slug").trim();
     redirect(
       buildLoginRedirect(
-        slug ? `/products/${encodeURIComponent(slug)}` : "/products",
+        redirectSlug
+          ? `/products/${encodeURIComponent(redirectSlug)}`
+          : "/products",
       ),
     );
   }
+
+  const slug = readFormString(formData, "slug").trim();
 
   const quantity = parseCartQuantity(readFormString(formData, "quantity"));
 

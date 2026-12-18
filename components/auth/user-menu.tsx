@@ -53,7 +53,7 @@ export function UserMenu({ user }: { user: HeaderUser }) {
         aria-expanded={open}
         aria-controls="user-menu-panel"
         onClick={() => setOpen((value) => !value)}
-        className="flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-border bg-background px-2 text-sm transition-colors outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex h-11 cursor-pointer items-center gap-1 rounded-lg border border-border bg-background px-2 text-sm transition-colors outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-7"
       >
         <UserRound className="size-4 shrink-0" aria-hidden="true" />
         <span className="max-w-20 truncate sm:max-w-28">{user.name}</span>
@@ -78,7 +78,7 @@ export function UserMenu({ user }: { user: HeaderUser }) {
           <Link
             href="/orders"
             onClick={() => setOpen(false)}
-            className="flex items-center gap-2 rounded-md px-2.5 py-2 text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-11 items-center gap-2 rounded-md px-2.5 py-2 text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <UserRound className="size-4" aria-hidden="true" />
             我的订单
@@ -87,7 +87,7 @@ export function UserMenu({ user }: { user: HeaderUser }) {
             <Link
               href="/admin"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2 rounded-md px-2.5 py-2 text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-11 items-center gap-2 rounded-md px-2.5 py-2 text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Shield className="size-4" aria-hidden="true" />
               后台管理
@@ -96,7 +96,7 @@ export function UserMenu({ user }: { user: HeaderUser }) {
           <form action={logoutAction}>
             <button
               type="submit"
-              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-11 w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <LogOut className="size-4" aria-hidden="true" />
               退出登录
