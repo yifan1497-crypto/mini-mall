@@ -25,7 +25,20 @@ export const PRODUCT_IMAGE_URL_MAX = 500;
 export const PRODUCT_SAVED_NOTICES = {
   created: "商品已创建。",
   updated: "商品已保存。",
+  activated: "商品已上架。",
+  deactivated: "商品已下架。",
+  deleted: "商品已删除。",
 } as const;
+
+export type ProductSavedNoticeKey = keyof typeof PRODUCT_SAVED_NOTICES;
+
+/** 只识别白名单内的保存提示键，非法值返回 null。 */
+export function getProductSavedNotice(raw: unknown): string | null {
+  if (typeof raw !== "string" || !Object.hasOwn(PRODUCT_SAVED_NOTICES, raw)) {
+    return null;
+  }
+  return PRODUCT_SAVED_NOTICES[raw as ProductSavedNoticeKey];
+}
 
 const LOCAL_PRODUCT_IMAGE_PATTERN = /^\/images\/products\/[a-z0-9-]+\.webp$/;
 

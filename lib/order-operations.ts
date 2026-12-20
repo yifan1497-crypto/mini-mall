@@ -1,7 +1,14 @@
 import { calculateCartSummary, calculateLineTotalCents } from "@/lib/cart";
 import { shippingSchema } from "@/lib/checkout-validation";
 import { prisma } from "@/lib/db";
-import { formatOrderNo, getOrderDateKey, isValidIdempotencyKey } from "@/lib/orders";
+import {
+  formatOrderNo,
+  getOrderDateKey,
+  getOrderStatusLabel,
+  isValidIdempotencyKey,
+  type AdvanceableOrderStatus,
+  type OrderStatus,
+} from "@/lib/orders";
 
 export type OrderUnavailableReason =
   | "INACTIVE"
@@ -337,4 +344,155 @@ export async function createOrderFromCart(input: {
 
     throw error;
   }
+}
+
+const ADVANCE_REQUIRED_FROM: Record<AdvanceableOrderStatus, OrderStatus> = {
+  SHIPPED: "PENDING_SHIPMENT",
+  COMPLETED: "SHIPPED",
+};
+
+export type AdvanceOrderStatusResult =
+  | {
+      ok: true;
+      order: {
+        id: string;
+        previousStatus: OrderStatus;
+        status: AdvanceableOrderStatus;
+      };
+    }
+  | { ok: false; formError: string };
+
+/**
+ * 管理员推进订单状态（M5-06，调用方必须已完成管理员权限校验）。
+ * 只允许 待发货 → 已发货 → 已完成 单向前进一步；
+ * 使用条件更新（where status = 合法前置状态）防止跳级、回退和并发重复推进。
+ * 不修改订单商品快照、金额或收货信息。
+ */
+export async function advanceOrderStatusFromAdmin(
+  orderId: string,
+  nextStatus: string,
+): Promise<AdvanceOrderStatusResult> {
+  const id = orderId.trim();
+  if (!id) {
+    return { ok: false, formError: "订单不存在。" };
+  }
+
+  if (nextStatus !== "SHIPPED" && nextStatus !== "COMPLETED") {
+    return { ok: false, formError: "不支持的订单状态操作。" };
+  }
+
+  const expectedFrom = ADVANCE_REQUIRED_FROM[nextStatus];
+
+  const updated = await prisma.order.updateMany({
+    where: { id, status: expectedFrom },
+    data: { status: nextStatus, updatedAt: new Date() },
+  });
+
+  if (updated.count === 1) {
+    return {
+      ok: true,
+      order: { id, previousStatus: expectedFrom, status: nextStatus },
+    };
+  }
+
+  const existing = await prisma.order.findUnique({
+    where: { id },
+    select: { status: true },
+  });
+
+  if (!existing) {
+    return { ok: false, formError: "订单不存在。" };
+  }
+
+  return {
+    ok: false,
+    formError: `当前状态为“${getOrderStatusLabel(existing.status)}”，不能变更为“${getOrderStatusLabel(nextStatus)}”。`,
+  };
+}
+
+export type CancelOrderResult =
+  | {
+      ok: true;
+      order: {
+        id: string;
+        previousStatus: "PENDING_SHIPMENT";
+        status: "CANCELLED";
+      };
+    }
+  | { ok: false; formError: string };
+
+/**
+ * 管理员取消待发货订单并回补库存（M5-07，调用方必须已完成管理员权限校验）。
+ * 同一事务内：条件更新 PENDING_SHIPMENT → CANCELLED，然后按订单项数量回补商品库存。
+ * 只有条件更新命中才回补库存，因此并发/重复取消最多成功一次，库存只回补一次；
+ * 任一库存更新失败则整个事务回滚（状态也不会变为已取消）。
+ * 不修改订单商品快照、金额或收货信息。
+ */
+export async function cancelOrderFromAdmin(
+  orderId: string,
+): Promise<CancelOrderResult> {
+  const id = orderId.trim();
+  if (!id) {
+    return { ok: false, formError: "订单不存在。" };
+  }
+
+  return prisma.$transaction(
+    async (tx) => {
+      const updated = await tx.order.updateMany({
+        where: { id, status: "PENDING_SHIPMENT" },
+        data: { status: "CANCELLED", updatedAt: new Date() },
+      });
+
+      if (updated.count !== 1) {
+        const existing = await tx.order.findUnique({
+          where: { id },
+          select: { status: true },
+        });
+        if (!existing) {
+          return { ok: false, formError: "订单不存在。" };
+        }
+        return {
+          ok: false,
+          formError: `当前状态为“${getOrderStatusLabel(existing.status)}”，只有待发货订单可以取消。`,
+        };
+      }
+
+      const items = await tx.orderItem.findMany({
+        where: { orderId: id },
+        orderBy: { productId: "asc" },
+        select: { productId: true, quantity: true },
+      });
+
+      // 按 productId 聚合数量，固定升序更新以降低多订单并发取消时的死锁风险。
+      const quantityByProduct = new Map<string, number>();
+      for (const item of items) {
+        quantityByProduct.set(
+          item.productId,
+          (quantityByProduct.get(item.productId) ?? 0) + item.quantity,
+        );
+      }
+
+      for (const [productId, quantity] of Array.from(
+        quantityByProduct.entries(),
+      ).sort(([a], [b]) => a.localeCompare(b))) {
+        if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+          throw new Error("订单商品数量异常，无法回补库存。");
+        }
+        await tx.product.update({
+          where: { id: productId },
+          data: { stock: { increment: quantity } },
+        });
+      }
+
+      return {
+        ok: true,
+        order: {
+          id,
+          previousStatus: "PENDING_SHIPMENT",
+          status: "CANCELLED",
+        },
+      };
+    },
+    { maxWait: 10_000, timeout: 20_000 },
+  );
 }

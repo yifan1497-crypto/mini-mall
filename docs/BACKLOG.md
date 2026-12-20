@@ -61,7 +61,7 @@
 
 ## M5-01 管理员角色与后台骨架
 
-- [ ] 管理员页面与 Server Action 必须调用 `requireAdmin`，并增加未登录/USER/ADMIN 三态集成测试。
+- [x] 管理员页面与 Server Action 必须调用 `requireAdmin`，并增加未登录/USER/ADMIN 三态集成测试。（M5-01~10 全部后台页面首行 `requireAdmin()`；E2E 覆盖匿名/普通用户访问全部后台路由被拒、真实 Server Action 请求越权重放被拒，见 `docs/M5-ACCEPTANCE.md`）
 - [ ] 审计日志（P1）不记录完整地址/手机号；按 PRD 实现。
 
 ## 其他 / 后续整理
@@ -122,7 +122,7 @@
 
 - [ ] 浏览器矩阵目前覆盖 Playwright 的 Chromium/Firefox/WebKit 引擎与 Pixel 7/iPhone 13 设备模拟；未在真实 Edge、macOS Safari、iOS/Android 真机手工复测，上线宣传前可补一次真机点检。
 - [ ] E2E 用例默认在 dev 分支创建 `e2e-*` 测试账号且不自动清理；后续可为 E2E 增加统一清理钩子或独立测试分支。
-- [ ] M5 实现真实商品编辑/下架后，用后台操作补一条 AC-22 快照不变回归测试。
+- [x] M5 实现真实商品编辑/下架后，用后台操作补一条 AC-22 快照不变回归测试。（M5-03 集成/目录 E2E 验证编辑不影响历史订单快照；M5-04 集成/E2E 验证下架后历史订单快照不变）
 - [ ] Linux 上运行 WebKit 矩阵项目需要系统依赖（Ubuntu 26.04：`libevent-2.1-7t64 libavif16 libmanette-0.2-0`），可在 README/CI 文档中补充。
 
 ## M5-01 遗留

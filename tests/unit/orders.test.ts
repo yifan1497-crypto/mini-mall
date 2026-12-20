@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   formatOrderDateTime,
   formatOrderNo,
+  getNextOrderStatus,
   getOrderDateKey,
   getOrderStatusLabel,
+  getOrderStatusSavedNotice,
   getPaymentMethodLabel,
+  isAllowedOrderStatusTransition,
+  isOrderStatus,
   isValidIdempotencyKey,
+  ORDER_STATUSES,
 } from "@/lib/orders";
 
 describe("订单号与幂等键规则（M3-03）", () => {
@@ -90,5 +95,62 @@ describe("订单展示辅助（M3-04）", () => {
       "2026-12-18 10:30",
     );
     expect(() => formatOrderDateTime(new Date("invalid"))).toThrow(RangeError);
+  });
+});
+
+describe("订单状态流转规则（M5-06）", () => {
+  it("状态枚举与类型守卫", () => {
+    expect(ORDER_STATUSES).toEqual([
+      "PENDING_SHIPMENT",
+      "SHIPPED",
+      "COMPLETED",
+      "CANCELLED",
+    ]);
+    for (const status of ORDER_STATUSES) {
+      expect(isOrderStatus(status)).toBe(true);
+    }
+    for (const invalid of ["", "pending_shipment", "UNKNOWN", null, undefined, 1]) {
+      expect(isOrderStatus(invalid), String(invalid)).toBe(false);
+    }
+  });
+
+  it("只允许 待发货 → 已发货 → 已完成 单向前进一步", () => {
+    expect(getNextOrderStatus("PENDING_SHIPMENT")).toBe("SHIPPED");
+    expect(getNextOrderStatus("SHIPPED")).toBe("COMPLETED");
+    expect(getNextOrderStatus("COMPLETED")).toBeNull();
+    expect(getNextOrderStatus("CANCELLED")).toBeNull();
+    expect(getNextOrderStatus("UNKNOWN")).toBeNull();
+
+    expect(
+      isAllowedOrderStatusTransition("PENDING_SHIPMENT", "SHIPPED"),
+    ).toBe(true);
+    expect(isAllowedOrderStatusTransition("SHIPPED", "COMPLETED")).toBe(true);
+
+    // 跳级、回退、同状态、从终态出发、未知状态均禁止。
+    for (const [from, to] of [
+      ["PENDING_SHIPMENT", "COMPLETED"],
+      ["SHIPPED", "PENDING_SHIPMENT"],
+      ["COMPLETED", "SHIPPED"],
+      ["CANCELLED", "SHIPPED"],
+      ["PENDING_SHIPMENT", "PENDING_SHIPMENT"],
+      ["PENDING_SHIPMENT", "CANCELLED"],
+      ["UNKNOWN", "SHIPPED"],
+      ["PENDING_SHIPMENT", "UNKNOWN"],
+    ]) {
+      expect(isAllowedOrderStatusTransition(from, to), `${from} -> ${to}`).toBe(
+        false,
+      );
+    }
+  });
+
+  it("状态更新提示只识别白名单键", () => {
+    expect(getOrderStatusSavedNotice("shipped")).toBe("订单已标记为已发货。");
+    expect(getOrderStatusSavedNotice("completed")).toBe("订单已标记为已完成。");
+    expect(getOrderStatusSavedNotice("cancelled")).toBe(
+      "订单已取消，库存已回补。",
+    );
+    for (const invalid of ["", "deleted", "toString", undefined, ["shipped"]]) {
+      expect(getOrderStatusSavedNotice(invalid)).toBeNull();
+    }
   });
 });

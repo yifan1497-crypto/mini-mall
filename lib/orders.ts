@@ -58,6 +58,18 @@ export function isValidIdempotencyKey(value: unknown): value is string {
   return typeof value === "string" && IDEMPOTENCY_KEY_PATTERN.test(value);
 }
 
+export const ORDER_STATUSES = [
+  "PENDING_SHIPMENT",
+  "SHIPPED",
+  "COMPLETED",
+  "CANCELLED",
+] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** 管理员可推进到的目标状态（取消由 M5-07 单独处理）。 */
+export type AdvanceableOrderStatus = "SHIPPED" | "COMPLETED";
+
 const ORDER_STATUS_LABELS: Record<string, string> = {
   PENDING_SHIPMENT: "待发货",
   SHIPPED: "已发货",
@@ -67,6 +79,54 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
 
 export function getOrderStatusLabel(status: string): string {
   return ORDER_STATUS_LABELS[status] ?? status;
+}
+
+export function isOrderStatus(value: unknown): value is OrderStatus {
+  return (
+    typeof value === "string" &&
+    (ORDER_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+const NEXT_ORDER_STATUS: Record<OrderStatus, AdvanceableOrderStatus | null> = {
+  PENDING_SHIPMENT: "SHIPPED",
+  SHIPPED: "COMPLETED",
+  COMPLETED: null,
+  CANCELLED: null,
+};
+
+/** 返回当前状态唯一合法的下一个状态；终态或未知状态返回 null。 */
+export function getNextOrderStatus(
+  status: string,
+): AdvanceableOrderStatus | null {
+  if (!isOrderStatus(status)) {
+    return null;
+  }
+  return NEXT_ORDER_STATUS[status];
+}
+
+/** 只允许沿 待发货 → 已发货 → 已完成 单向前进一步。 */
+export function isAllowedOrderStatusTransition(
+  from: string,
+  to: string,
+): boolean {
+  return to !== from && getNextOrderStatus(from) === to;
+}
+
+export const ORDER_STATUS_SAVED_NOTICES = {
+  shipped: "订单已标记为已发货。",
+  completed: "订单已标记为已完成。",
+  cancelled: "订单已取消，库存已回补。",
+} as const;
+
+export type OrderStatusSavedNoticeKey = keyof typeof ORDER_STATUS_SAVED_NOTICES;
+
+/** 只识别白名单内的状态更新提示键，非法值返回 null。 */
+export function getOrderStatusSavedNotice(raw: unknown): string | null {
+  if (typeof raw !== "string" || !Object.hasOwn(ORDER_STATUS_SAVED_NOTICES, raw)) {
+    return null;
+  }
+  return ORDER_STATUS_SAVED_NOTICES[raw as OrderStatusSavedNoticeKey];
 }
 
 export function getPaymentMethodLabel(paymentMethod: string): string {

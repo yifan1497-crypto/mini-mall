@@ -1,9 +1,12 @@
+import { ADMIN_PAGE_SIZE } from "@/lib/admin-pagination";
 import {
   ROAST_LEVELS,
   type RoastLevel,
 } from "@/lib/constants";
 
-export const ADMIN_PRODUCTS_PAGE_SIZE = 20;
+export const ADMIN_PRODUCTS_PAGE_SIZE = ADMIN_PAGE_SIZE;
+
+export { getAdminPagination, type AdminPagination } from "@/lib/admin-pagination";
 export const ADMIN_PRODUCT_KEYWORD_MAX_LENGTH = 50;
 
 export const ADMIN_PRODUCT_STATUSES = ["ALL", "ACTIVE", "INACTIVE"] as const;
@@ -14,6 +17,10 @@ export const ADMIN_PRODUCT_STATUS_LABELS: Record<AdminProductStatus, string> = {
   ACTIVE: "已上架",
   INACTIVE: "已下架",
 };
+
+export type AdminProductRowActionState =
+  | { status: "idle" }
+  | { status: "error"; message: string };
 
 export type AdminProductFilters = {
   q: string;
@@ -73,46 +80,6 @@ export function hasActiveAdminProductFilters(
     filters.status !== "ALL" ||
     filters.roast !== null
   );
-}
-
-export type AdminPagination = {
-  total: number;
-  page: number;
-  totalPages: number;
-  skip: number;
-  take: number;
-  from: number;
-  to: number;
-};
-
-/** 计算分页区间；页码越界时收敛到 [1, totalPages]。 */
-export function getAdminPagination(
-  total: number,
-  requestedPage: number,
-): AdminPagination {
-  const safeTotal =
-    Number.isSafeInteger(total) && total > 0 ? total : 0;
-  const totalPages = Math.max(
-    1,
-    Math.ceil(safeTotal / ADMIN_PRODUCTS_PAGE_SIZE),
-  );
-  const page = Math.min(
-    Math.max(1, Math.floor(requestedPage) || 1),
-    totalPages,
-  );
-  const skip = (page - 1) * ADMIN_PRODUCTS_PAGE_SIZE;
-  const from = safeTotal === 0 ? 0 : skip + 1;
-  const to = Math.min(skip + ADMIN_PRODUCTS_PAGE_SIZE, safeTotal);
-
-  return {
-    total: safeTotal,
-    page,
-    totalPages,
-    skip,
-    take: ADMIN_PRODUCTS_PAGE_SIZE,
-    from,
-    to,
-  };
 }
 
 /** 生成后台商品列表链接，保留筛选条件并省略默认值。 */

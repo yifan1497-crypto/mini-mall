@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatCentsToYuan,
   getDefaultProductFormValues,
+  getProductSavedNotice,
   isValidProductImageUrl,
   parseAdminProductInput,
   parseFlavorTags,
@@ -301,5 +302,23 @@ describe("表单默认值与回填", () => {
       isActive: false,
       isFeatured: true,
     });
+  });
+});
+
+describe("getProductSavedNotice", () => {
+  it("只识别白名单内的保存提示键", () => {
+    expect(getProductSavedNotice("created")).toBe("商品已创建。");
+    expect(getProductSavedNotice("updated")).toBe("商品已保存。");
+    expect(getProductSavedNotice("activated")).toBe("商品已上架。");
+    expect(getProductSavedNotice("deactivated")).toBe("商品已下架。");
+    expect(getProductSavedNotice("deleted")).toBe("商品已删除。");
+  });
+
+  it("非法值与原型属性返回 null", () => {
+    expect(getProductSavedNotice("")).toBeNull();
+    expect(getProductSavedNotice("unknown")).toBeNull();
+    expect(getProductSavedNotice("toString")).toBeNull();
+    expect(getProductSavedNotice(undefined)).toBeNull();
+    expect(getProductSavedNotice(["created"])).toBeNull();
   });
 });

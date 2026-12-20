@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { Plus } from "lucide-react";
+import { ProductRowActions } from "@/components/admin/product-row-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -24,7 +25,7 @@ import {
   hasActiveAdminProductFilters,
   parseAdminProductFilters,
 } from "@/lib/admin-products";
-import { PRODUCT_SAVED_NOTICES } from "@/lib/admin-product-form";
+import { getProductSavedNotice } from "@/lib/admin-product-form";
 import { requireAdmin } from "@/lib/auth-guards";
 import {
   ROAST_LABELS,
@@ -51,11 +52,9 @@ export default async function AdminProductsPage({
   const rawSearchParams = await searchParams;
   const filters = parseAdminProductFilters(rawSearchParams);
   const savedRaw = rawSearchParams.saved;
-  const savedKey = Array.isArray(savedRaw) ? savedRaw[0] : savedRaw;
-  const savedNotice =
-    savedKey === "created" || savedKey === "updated"
-      ? PRODUCT_SAVED_NOTICES[savedKey]
-      : null;
+  const savedNotice = getProductSavedNotice(
+    Array.isArray(savedRaw) ? savedRaw[0] : savedRaw,
+  );
 
   const where = {
     ...(filters.status === "ACTIVE"
@@ -96,6 +95,7 @@ export default async function AdminProductsPage({
             isActive: true,
             updatedAt: true,
             imageUrl: true,
+            _count: { select: { orderItems: true } },
           },
         });
 
@@ -292,14 +292,22 @@ export default async function AdminProductsPage({
                       {formatOrderDateTime(product.updatedAt)}
                     </TableCell>
                     <TableCell>
-                      <Button asChild variant="outline" size="sm">
-                        <Link
-                          href={`/admin/products/${product.id}/edit`}
-                          aria-label={`编辑 ${product.name}`}
-                        >
-                          编辑
-                        </Link>
-                      </Button>
+                      <div className="flex flex-wrap items-start gap-2">
+                        <Button asChild variant="outline" size="sm">
+                          <Link
+                            href={`/admin/products/${product.id}/edit`}
+                            aria-label={`编辑 ${product.name}`}
+                          >
+                            编辑
+                          </Link>
+                        </Button>
+                        <ProductRowActions
+                          productId={product.id}
+                          productName={product.name}
+                          isActive={product.isActive}
+                          hasOrders={product._count.orderItems > 0}
+                        />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

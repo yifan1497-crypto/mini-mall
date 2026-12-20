@@ -1104,3 +1104,194 @@
   - 捕获并中止管理员请求会在测试浏览器控制台产生 `Failed to fetch` 日志，属预期拦截行为。
   - 本次改动未提交 Git。
 - 下一步：M5-04（未开始）。
+
+## 2026-12-19 · M5-04 上下架与删除规则 · 完成
+
+- 改动：
+  - 新增 [lib/admin-product-operations.ts](lib/admin-product-operations.ts) 中的 `setProductActiveFromAdmin`（只更新 `isActive`，P2025 返回商品不存在）与 `deleteProductFromAdmin`（先查 `OrderItem` 数量，有历史订单返回“该商品存在历史订单，不能删除，请改为下架。”；无订单删除，`CartItem` 外键级联清理；捕获 P2003/P2014 由数据库 `onDelete: Restrict` 兜底并发下单；P2025 返回不存在）。
+  - 新增 [app/admin/products/actions.ts](app/admin/products/actions.ts) 中的 `toggleProductActiveAction` 与 `deleteProductAction`：首行 `requireAdminAction()`；校验 `id` 去空格非空、`isActive` 仅接受 `"true"`/`"false"`；成功后 `revalidatePath` 刷新商城布局、`/products`、详情 slug、`/cart`、`/checkout`、`/admin/products`，并重定向到 `?saved=activated|deactivated|deleted`。
+  - [lib/admin-product-form.ts](lib/admin-product-form.ts) 新增保存提示键 `activated`/`deactivated`/`deleted` 与白名单解析 `getProductSavedNotice`；[lib/admin-products.ts](lib/admin-products.ts) 新增行内 action 状态类型。
+  - 新增客户端组件 [components/admin/product-row-actions.tsx](components/admin/product-row-actions.tsx)：每行提供“上架/下架”和“删除”按钮，使用受控 `AlertDialog` 二次确认（说明下架对列表/购物车/结算的影响与删除不可恢复；取消不发送写请求；提交期间禁用确认/取消；失败在弹窗内显示错误）；有历史订单时删除按钮禁用并显示“有历史订单，仅可下架”。
+  - [app/admin/products/page.tsx](app/admin/products/page.tsx) 查询 `_count.orderItems` 传给行操作组件，保存提示改用 `getProductSavedNotice`，表格“操作”列接入新组件。
+  - 测试：新增/扩展 [tests/unit/admin-product-form.test.ts](tests/unit/admin-product-form.test.ts)（提示白名单/原型属性）、[tests/integration/admin-products.test.ts](tests/integration/admin-products.test.ts)（上下架切换与缺失商品、下架后顾客端查询不可见/购物车 `INACTIVE`/结算失败不扣库存不删购物车、有订单删除被拒且快照不变、数据库外键 P2003 兜底、无订单删除与购物车级联、空 id/不存在错误）、[tests/e2e-catalog/admin-product-status.spec.ts](tests/e2e-catalog/admin-product-status.spec.ts) 3 条（上下架二次确认/取消不生效、下架后列表搜索详情消失/购物车不可购买/结算跳转提示/历史订单不变/重新上架恢复；删除取消与确认/级联清理；捕获真实上下架与删除 Server Action 请求在匿名与普通用户上下文重放均返回无权限且不写库）。
+  - 文档同步：README 路线图勾选 M5-04；CLAUDE.md Current state 与 §9 更新为 M5-04 完成、下一步 M5-05。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 17 files / 146 tests、`npm run build` ✅。
+  - `npm run test:integration` ✅ 6 files / 37 tests。
+  - `npm run test:e2e` ✅ 98 passed；`npm run test:e2e:catalog` ✅ 5 passed（含新增 3 条；中途仅修正 1 处测试断言文案后全量复跑通过）。
+- 安全审查（高风险：后台写操作、权限与删除边界）：
+  - **Action 鉴权**：两个新 action 首行调用 `requireAdminAction()`；E2E 捕获管理员列表真实上下架/删除请求（含 `Next-Action` 与请求体），去掉管理员 Cookie 后在匿名与普通用户上下文重放，响应均包含“无权限执行该操作”，且商品仍存在并保持上架。
+  - **输入与角色**：`id` 服务端去空格校验；`isActive` 仅接受精确的 `"true"`/`"false"`，不信任前端角色/用户字段。
+  - **删除边界**：应用层先检查 `OrderItem`，数据库 `OrderItem.product` 外键 `onDelete: Restrict` 在集成测试中以直接 `prisma.product.delete` 验证抛出 `P2003` 兜底；有订单商品下架后订单项快照与金额不变；无订单删除仅级联清理 `CartItem`；无 schema/迁移变更，无新依赖，无密钥输出。
+  - **残余风险**：M5-03 的编辑表单仍可修改“上架”勾选并保存，保存动作本身没有额外弹窗；列表页的上下架/删除切换已提供二次确认（符合 M5-03 已验收字段范围）。`dev` 分支测试临时数据由各用例 `finally` 清理。
+- 验收：AAC-03 ✅（下架后顾客端列表/搜索/详情消失、购物车标记不可购买、结算被阻止、历史订单不变）；AAC-04 ✅（有订单仅可下架并由外键兜底，无订单可删除并二次确认）。
+- 决策/风险：
+  - 有历史订单时删除按钮禁用并显示文字提示；服务端仍独立校验，不能依赖前端禁用。
+  - 上下架/删除成功沿用后台列表 `?saved=...` 提示与 `getProductSavedNotice` 白名单，非法提示参数返回空。
+  - 会捕获并中止 action 请求的用例使开发服务器控制台出现预期 `Failed to fetch` 日志（与 M5-03 相同）。
+  - 本次改动未提交 Git。
+- 下一步：M5-05（未开始）。
+
+## 2026-12-20 · M5-05 后台订单列表/详情 · 部分完成（阻塞：Neon 开发/测试库凭据认证失败）
+
+- 改动（已写入代码，尚未完成数据库验证）：
+  - 新增 [lib/admin-pagination.ts](lib/admin-pagination.ts)：抽出通用后台分页 `ADMIN_PAGE_SIZE = 20` / `getAdminPagination`；[lib/admin-products.ts](lib/admin-products.ts) 保留原有导出并复用该模块。
+  - 新增 [lib/admin-orders.ts](lib/admin-orders.ts)：订单筛选参数解析（关键词 `q` 去空格、最长 254，匹配订单号/顾客邮箱；状态白名单 `ALL`/`PENDING_SHIPMENT`/`SHIPPED`/`COMPLETED`/`CANCELLED`；`from`/`to` 校验真实 `YYYY-MM-DD` 日期，反向范围回退为空；`page` 正整数）、Asia/Shanghai 自然日闭区间→UTC `getAdminOrderCreatedAtRange`、`hasActiveAdminOrderFilters`、`buildAdminOrdersHref`。
+  - [lib/order-queries.ts](lib/order-queries.ts) 新增 `getAdminOrdersPage`（条件查询、总数、倒序分页，只 select 列表所需字段与 `user.email`）与 `getAdminOrderDetail`（商品快照、收货信息、金额、状态、顾客邮箱/昵称；不查询密码、会话与幂等键）。
+  - 重写 [app/admin/orders/page.tsx](app/admin/orders/page.tsx)：首行 `requireAdmin()`；订单表格（订单号、顾客邮箱、金额、状态、下单时间、查看详情）、订单号/邮箱搜索、状态与开始/结束日期筛选、URL 持久化、重置、空状态、每页 20 条分页。
+  - 新增 [app/admin/orders/[orderId]/page.tsx](app/admin/orders/[orderId]/page.tsx)：首行 `requireAdmin()`，不存在 404；展示顾客信息卡并复用 `OrderDetails` 展示快照、收货信息、金额、状态与时间；本任务只读，不含状态操作。
+  - 测试：新增 [tests/unit/admin-orders.test.ts](tests/unit/admin-orders.test.ts)、[tests/integration/admin-orders.test.ts](tests/integration/admin-orders.test.ts)、[tests/e2e/admin-orders.spec.ts](tests/e2e/admin-orders.spec.ts)（筛选/URL/重置/非法参数、分页与详情、匿名/普通用户不泄露 PII 与 404）。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 18 files / 159 tests、`npm run build` ✅（新增 `/admin/orders/[orderId]` 路由）。
+  - `npm run test:integration` ❌ 7 个套件均在 setup 阶段失败：`password authentication failed for user 'neondb_owner'`（PostgreSQL `28P01`）；单独重跑 `tests/integration/admin-orders.test.ts` 同样失败。未改测试守卫或凭据文件（`.env.test.local` 权限仍为 `600`，mtime 2026-12-18 22:43）。
+  - `npx playwright test tests/e2e/admin-orders.spec.ts` ❌ 未到达断言：开发库 Prisma 报 `AuthenticationFailed`（`P1000`），测试 SQL 同样报 `password authentication failed`；`npm run test:e2e` 与 catalog E2E 因此未执行。`.env.local` 权限 `600`、mtime 2026-12-18 22:40，未打印任何密钥内容。
+- 安全审查（部分）：两个后台页面首行均 `requireAdmin()`；管理员订单查询显式 `select`，不读取密码/会话/幂等键；E2E 已编写匿名与普通用户访问列表/详情均不泄露 PII 的用例，但因数据库凭据失效尚未动态验证。
+- 验收：AAC-05 查看部分 ❌ 未验证（等待测试库与开发库恢复连接后重跑集成测试与 E2E）。
+- 决策/风险：
+  - 阻塞原因指向 Neon `neondb_owner` 角色凭据同时无法通过开发库与测试分支认证（可能项目密码已轮换或连接串已失效）；按规范不修改/读取/输出密钥。
+  - 解除阻塞方式：用户更新 `.env.local` 与 `.env.test.local` 中 Neon 开发库/测试分支连接串（保持测试文件权限 `600` 与守卫变量），再重跑 `npm run test:integration`、`npx playwright test tests/e2e/admin-orders.spec.ts`、`npm run test:e2e`。
+  - 本次改动未提交 Git。
+- 下一步：M5-05（阻塞，待数据库凭据恢复后补验证）；M5-06 未开始。
+
+## 2026-12-20 · M5-05 后台订单列表/详情 · 完成（凭据恢复后复验通过）
+
+- 改动：
+  - 用户更新 `.env.local` 与 `.env.test.local` 的连接串及 `TEST_DATABASE_BRANCH_ID` 后解除阻塞（期间测试库守卫两次正确拦截：认证失败与分支 ID 不一致；未输出或修改任何密钥）。
+  - 修正 [tests/e2e/admin-orders.spec.ts](tests/e2e/admin-orders.spec.ts) 一处严格模式定位（详情页“已发货”同时出现在徽章与定义列表，改为 `.first()`）以及匿名访问重定向断言（不依赖布局传入的 `next` 具体值，只校验跳转登录且不渲染后台内容）。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 18 files / 159 tests、`npm run build` ✅。
+  - `npm run test:integration` ✅ 7 files / 41 tests（含 `tests/integration/admin-orders.test.ts` 4 条：邮箱搜索与倒序、订单号/状态组合、上海自然日跨日边界、详情快照与无密码/幂等键泄露）。
+  - 默认 E2E：`npx playwright test tests/e2e/admin-orders.spec.ts` 首次因测试定位严格模式失败 1 条，修正后 3 passed；`npm run test:e2e` ✅ 101 passed。
+  - `npm run test:e2e:catalog` ✅ 5 passed（M5-03/M5-04 回归正常）。
+- 安全审查（高风险：管理员权限与顾客 PII）：
+  - **页面守卫**：`/admin/orders` 与 `/admin/orders/[orderId]` 首行均 `requireAdmin()`；E2E 验证匿名访问跳转登录、普通用户直接访问被重定向首页，且响应/页面内容均不包含顾客邮箱、收货人、手机号、地址与订单号。
+  - **最小字段**：`getAdminOrdersPage` 只 select 列表字段 + `user.email`；`getAdminOrderDetail` 只 select 展示所需字段与 `user.name`/`user.email`，不查询密码、会话、`idempotencyKey`（集成测试断言字段集合与不存在 `idempotencyKey`/`password`）。
+  - **查询安全**：搜索/状态/日期/分页全部通过 Prisma 参数化查询与白名单解析，非法参数回退默认；不存在/空订单 id 返回 `null` 并由页面 404。
+  - **只读**：本任务未新增任何订单写操作或 Server Action；未改 schema/迁移与依赖。
+- 验收：AAC-05 查看部分 ✅（后台订单列表、订单号/邮箱搜索、状态/日期筛选、每页 20 条分页、详情快照/收货信息/金额/状态/顾客邮箱；仅管理员可见 PII）；AAC-05 的状态流转部分待 M5-06。
+- 决策/风险：
+  - 订单列表分页复用新抽出的 `lib/admin-pagination.ts`，`lib/admin-products.ts` 原有导出保持不变；产品集成/单元/E2E 均回归通过。
+  - 日期筛选按 Asia/Shanghai 自然日闭区间转换 UTC，反向或非法日期忽略；搜索与状态可组合使用。
+  - 本任务与 M5-04 的改动均未提交 Git。
+- 下一步：M5-06（未开始）。
+
+## 2026-12-20 · M5-06 订单状态流转 · 完成
+
+- 改动：
+  - [lib/orders.ts](lib/orders.ts) 新增订单状态机纯逻辑：`ORDER_STATUSES`/`OrderStatus`/`AdvanceableOrderStatus`、`isOrderStatus`、`getNextOrderStatus`（待发货→已发货→已完成，终态/未知返回 null）、`isAllowedOrderStatusTransition`（禁止跳级、回退、同状态、从已取消出发）、`ORDER_STATUS_SAVED_NOTICES` 与 `getOrderStatusSavedNotice` 白名单。
+  - [lib/order-operations.ts](lib/order-operations.ts) 新增 `advanceOrderStatusFromAdmin(orderId, nextStatus)`：只接受 `SHIPPED`/`COMPLETED`，由服务端映射唯一合法前置状态并执行条件更新 `updateMany({ where: { id, status: expectedFrom }, data: { status: nextStatus, updatedAt: new Date() } })`；`count !== 1` 时回查订单，返回“订单不存在。”或“当前状态为“X”，不能变更为“Y”。”；不修改商品快照、金额或收货信息。
+  - 新增 [app/admin/orders/actions.ts](app/admin/orders/actions.ts) `advanceOrderStatusAction`：首行 `requireAdminAction()`，校验 `orderId` 与 `nextStatus` 白名单；成功后刷新 `/admin/orders`、后台详情、`/orders`、顾客详情/成功页并重定向 `?saved=shipped|completed`；失败返回弹窗内错误。
+  - 新增 [components/admin/order-status-actions.tsx](components/admin/order-status-actions.tsx)：按当前状态只显示唯一合法下一步按钮（“标记为已发货”/“标记为已完成”），`AlertDialog` 二次确认（取消不写库、提交中禁用、错误内联显示）。
+  - [app/admin/orders/[orderId]/page.tsx](app/admin/orders/[orderId]/page.tsx) 新增“订单处理”卡片、保存成功 notice 与终态“无可执行的状态操作”提示；不提供跳级/回退入口。
+  - 测试：[tests/unit/orders.test.ts](tests/unit/orders.test.ts) 扩展状态机矩阵与提示白名单；新增 [tests/integration/admin-order-status.test.ts](tests/integration/admin-order-status.test.ts)（合法流转与快照不变、全部非法流转/未知状态/不存在/空 id、并发推进仅一次成功且不可重复推进）；新增 [tests/e2e/admin-order-status.spec.ts](tests/e2e/admin-order-status.spec.ts) 2 条（待发货→已发货→已完成二次确认/取消不生效/顾客端列表与详情同步/终态无按钮/后台列表同步；篡改 `nextStatus` 跳级被服务端拒绝；捕获真实 action 请求在匿名与普通用户上下文重放返回无权限且不写库）。
+  - 文档同步：README 路线图勾选 M5-06；CLAUDE.md Current state 与 §9 更新为 M5-06 完成、下一步 M5-07。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 18 files / 162 tests、`npm run build` ✅。
+  - `npm run test:integration` ✅ 8 files / 44 tests。
+  - 新增 E2E 首次运行 1 条因 `waitForReact` 使用非 CSS 的 `:has-text()` 选择器报 `SyntaxError`，改为 `main button` 后 2 passed；`npm run test:e2e` ✅ 103 passed；`npm run test:e2e:catalog` ✅ 5 passed。
+- 安全审查（高风险：后台写操作、状态机与权限）：
+  - **Action 鉴权与重放**：`advanceOrderStatusAction` 首行 `requireAdminAction()`；E2E 捕获管理员真实状态推进请求并移除管理员 Cookie 后在匿名与普通用户上下文重放，均返回“无权限执行该操作”，订单保持待发货。
+  - **防跳级/回退**：状态由服务端条件更新 `where { id, status: expectedFrom }` 约束，不信任前端传入的当前状态；E2E 篡改隐藏字段 `nextStatus=COMPLETED` 提交后返回“当前状态为“待发货”，不能变更为“已完成”。”且数据库不变；集成测试覆盖跳级、回退、终态、已取消、非法 nextStatus、空/不存在订单。
+  - **并发**：集成测试并发两次推进同一状态仅一条成功，状态只向前变化一次。
+  - **数据边界**：更新仅写 `Order.status/updatedAt`；集成测试与 E2E 验证订单项快照、金额、收货人不变；未改 schema/迁移、无新依赖、不输出密钥。
+- 验收：AAC-05 ✅（后台筛选/查看订单并推进状态，顾客端状态同步更新；查看部分连同 M5-05 完成）。
+- 决策/风险：
+  - `AuditLog` 操作记录为 PRD P1，本任务未写入审计日志；取消订单与库存回补在 M5-07 实现。
+  - 状态流转采用单行条件更新（无跨表事务需求）；发货/完成不修改库存与金额。
+  - M5-04 至 M5-06 改动均未提交 Git。
+- 下一步：M5-07（未开始）。
+
+## 2026-12-20 · M5-07 取消订单与库存回补 · 完成
+
+- 改动：
+  - [lib/order-operations.ts](lib/order-operations.ts) 新增 `cancelOrderFromAdmin(orderId)`：单个 Prisma 事务中先执行条件更新 `updateMany({ where: { id, status: "PENDING_SHIPMENT" }, data: { status: "CANCELLED", updatedAt } })`；未命中时查询订单返回“订单不存在。”或“当前状态为“X”，只有待发货订单可以取消。”；命中后按 `productId` 升序读取订单项并聚合数量，在同一事务内执行 `product.update({ data: { stock: { increment: quantity } } })` 回补库存；任一更新失败整笔回滚；不修改商品快照、金额或收货信息。
+  - [lib/orders.ts](lib/orders.ts) 的保存提示白名单新增 `cancelled: "订单已取消，库存已回补。"`。
+  - [app/admin/orders/actions.ts](app/admin/orders/actions.ts) 新增 `cancelOrderAction`：首行 `requireAdminAction()`，校验 `orderId` 非空，成功后刷新后台订单、顾客订单路径与商城布局（`revalidatePath("/", "layout")` 以刷新商品库存展示）并重定向 `?saved=cancelled`；抽出 `revalidateOrderPaths` 供两个 action 复用。
+  - [components/admin/order-status-actions.tsx](components/admin/order-status-actions.tsx) 扩展为支持“标记为已发货/已完成”与“取消订单”按钮；待发货显示取消按钮，`AlertDialog` 二次确认（说明状态变为已取消、按订单项回补库存且不可撤销；取消不写库、提交中禁用、错误内联显示）；其他状态无取消入口。
+  - [app/admin/orders/[orderId]/page.tsx](app/admin/orders/[orderId]/page.tsx) 传入 `canCancel` 并更新处理说明与终态提示。
+  - 测试：扩展 [tests/unit/orders.test.ts](tests/unit/orders.test.ts)（`cancelled` 提示白名单）；新增 [tests/integration/admin-order-cancel.test.ts](tests/integration/admin-order-cancel.test.ts) 5 条（多商品按数量回补与快照不变、重复取消只回补一次、并发取消仅一次成功、已发货/已完成/已取消不可取消、空/不存在 id）；新增 [tests/e2e/admin-order-cancel.spec.ts](tests/e2e/admin-order-cancel.spec.ts) 2 条（二次确认取消/取消不生效、库存 7→10 回补、顾客端同步、终态无操作按钮、非待发货无取消入口；捕获真实取消请求在匿名与普通用户上下文重放被拒绝、管理员重放已取消请求不再回补库存）。
+  - 文档同步：README 路线图勾选 M5-07；CLAUDE.md Current state 与 §9 更新为 M5-07 完成、下一步 M5-08。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 18 files / 162 tests、`npm run build` ✅。
+  - `npm run test:integration` ✅ 9 files / 49 tests。
+  - 新增 E2E 首次运行有 1 条因严格模式“取消”同时匹配“确认取消”按钮失败，改用 `exact: true` 后 2 passed；`npm run test:e2e` ✅ 105 passed；`npm run test:e2e:catalog` ✅ 5 passed。
+- 安全审查（高风险：后台写操作、订单事务与库存回补）：
+  - **Action 鉴权**：`cancelOrderAction` 首行 `requireAdminAction()`；E2E 捕获管理员真实取消请求，去掉管理员 Cookie 后在匿名与普通用户上下文重放，均返回“无权限执行该操作”，订单保持待发货、库存不变。
+  - **只回补一次**：状态条件更新与库存回补在同一事务中，只有 `PENDING_SHIPMENT → CANCELLED` 命中才回补；集成测试并发取消仅一次成功、库存只加一次；E2E 以管理员身份重放已成功的取消请求返回“只有待发货订单可以取消”且库存不再增加。
+  - **状态边界**：仅待发货可取消；已发货/已完成/已取消由集成测试验证被拒且库存不变；页面仅待发货显示取消入口。
+  - **数据与并发**：按 `productId` 升序聚合后更新降低并发死锁风险；不改订单快照/金额/收货信息；未改 schema/迁移、无新依赖、不输出密钥。
+- 验收：AAC-06 ✅（仅待发货可取消、取消后状态变为已取消且库存只回补一次）；AAC-10 的取消二次确认 ✅。
+- 决策/风险：
+  - `AuditLog` 操作记录仍为 PRD P1，未写入审计日志；不涉及退款/退货。
+  - 取消后 `revalidatePath("/", "layout")` 刷新商城商品库存与可用性展示。
+  - M5-04 至 M5-07 改动均未提交 Git。
+- 下一步：M5-08（未开始）。
+
+## 2026-12-20 · M5-08 只读用户列表 · 完成
+
+- 改动：
+  - 新增 [lib/admin-users.ts](lib/admin-users.ts)：`parseAdminUserFilters`（`q` 去空格截断 254、`page` 正整数非法回退 1）、`hasActiveAdminUserFilters`、`buildAdminUsersHref`。
+  - 新增 [lib/user-queries.ts](lib/user-queries.ts) `getAdminUsersPage`：按昵称/邮箱大小写不敏感搜索，注册时间倒序、每页 20 条；显式 `select` 仅取 `id/name/email/createdAt` 与 `_count.orders`，不查询密码/会话/账户；用 `order.groupBy` 汇总当前页用户 `status != CANCELLED` 的 `totalCents` 作为累计消费（不含已取消），订单数为全部订单数量。
+  - 重写 [app/admin/users/page.tsx](app/admin/users/page.tsx)（首行 `requireAdmin()`，保留标题“用户列表”）：GET 搜索表单（昵称/邮箱）、重置、空状态、分页；表格列昵称、邮箱、注册时间、订单数、累计消费、操作；每行仅提供“查看订单”链接跳转 `/admin/orders?q=<用户邮箱>`；无任何编辑/禁用/改角色/删除/重置密码入口。
+  - 测试：新增 [tests/unit/admin-users.test.ts](tests/unit/admin-users.test.ts)、[tests/integration/admin-users.test.ts](tests/integration/admin-users.test.ts)（字段集合不含密码/账户/会话、消费不含已取消、无订单用户为 0/¥0.00、大小写不敏感搜索、排序）、[tests/e2e/admin-users.spec.ts](tests/e2e/admin-users.spec.ts) 3 条（列表字段与消费口径/搜索/URL 持久化/重置/空结果/非法参数/跳转订单筛选/只读无写控件；22 用户分页；匿名与普通用户访问被拒且不泄露 PII）。
+  - 文档同步：README 路线图勾选 M5-08；CLAUDE.md Current state 与 §9 更新为 M5-08 完成、下一步 M5-09。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 19 files / 168 tests、`npm run build` ✅。
+  - `npm run test:integration` ✅ 10 files / 52 tests。
+  - 新增 E2E 一次通过（3 passed）；`npm run test:e2e` ✅ 108 passed；`npm run test:e2e:catalog` ✅ 5 passed。
+- 安全审查（高风险：管理员权限与用户 PII）：
+  - **页面权限**：`/admin/users` 首行 `requireAdmin()`；E2E 验证匿名访问跳转登录、普通用户访问被重定向首页，响应/页面不包含目标用户昵称与邮箱，且不渲染“用户列表”。
+  - **最小字段**：查询显式 `select`，不读取 `password`、`Account`、`Session`；集成测试断言返回对象键集合与序列化结果不含测试密码哈希。
+  - **只读边界**：本任务未新增任何 Server Action 或写操作；E2E 断言用户行内无按钮、仅有“查看订单”链接，页面无编辑/禁用/删除/改角色/重置密码控件。
+  - **查询安全**：搜索/分页全部经 Prisma 参数化查询与解析白名单处理；累计消费通过 groupBy 聚合且排除 `CANCELLED`。
+- 验收：AAC-07 ✅（用户列表可查看与搜索、可分页、可跳转该用户订单筛选，不能编辑，不显示密码）。
+- 决策/风险：
+  - 订单数口径为该用户全部订单数；累计消费排除已取消订单，页面说明中已明确标注。
+  - 本任务只读，不涉及用户编辑/禁用/改角色/删除；看板在 M5-09 实现。
+  - M5-04 至 M5-08 改动均未提交 Git。
+- 下一步：M5-09（未开始）。
+
+## 2026-12-20 · M5-09 数据看板 · 完成
+
+- 改动：
+  - 新增 [lib/admin-dashboard.ts](lib/admin-dashboard.ts)：`LOW_STOCK_THRESHOLD = 5`、`AdminDashboardStats` 与 `getAdminDashboardStats()`，并行聚合：累计订单数（`status != CANCELLED`）、模拟销售额（非取消订单 `totalCents` 之和，空结果为 0）、待发货订单数（`PENDING_SHIPMENT`）、低库存商品数（全部商品 `stock <= 5`）。
+  - 重写 [app/admin/page.tsx](app/admin/page.tsx)（首行 `requireAdmin()`，保留标题“后台管理”）：四张实时统计卡片——累计订单数、模拟销售额（明确标注不含已取消）、待发货订单数、低库存商品数（说明“全部商品中库存 ≤ 5 的数量”）；`data-testid` 便于 E2E 读取数值；未加入可选的今日数据。
+  - 测试：新增 [tests/integration/admin-dashboard.test.ts](tests/integration/admin-dashboard.test.ts) 3 条（基于基线差值验证非取消订单数/销售额/待发货/低库存边界 5、0 计入而 6 不计入、已下架低库存商品计入；仅取消订单不改变任何指标；与逐项数据库统计完全一致）；新增 [tests/e2e/admin-dashboard.spec.ts](tests/e2e/admin-dashboard.spec.ts) 2 条（四张卡片标题/数值格式/口径说明/刷新与 768/1024/1440 无溢出；匿名跳转登录、普通用户被重定向首页且不渲染看板）。
+  - 文档同步：README 路线图勾选 M5-09；CLAUDE.md Current state 与 §9 更新为 M5-09 完成、下一步 M5-10。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 19 files / 168 tests、`npm run build` ✅。
+  - `npm run test:integration` ✅ 11 files / 55 tests。
+  - 新增 E2E 一次通过（2 passed）；默认 E2E 首次全量运行 109 passed / 1 failed（既有 M4-01 `responsive.spec.ts` 移动端筛选面板展开偶发超时，与本次改动无关），单独复跑通过后全量复跑 ✅ 110 passed；`npm run test:e2e:catalog` ✅ 5 passed。
+- 安全审查（管理员只读聚合页面）：
+  - `/admin` 首行 `requireAdmin()`；E2E 验证匿名访问跳转登录、普通用户访问被重定向首页且页面不渲染看板数据。
+  - 仅聚合计数/金额，不返回任何用户 PII、订单明细或密码字段；本任务未新增 Server Action、写操作或依赖，未改 schema/迁移。
+  - 聚合使用 Prisma 参数化查询；口径与数据库逐项统计在集成测试中完全一致。
+- 验收：AAC-08 ✅（看板卡片数字与订单/商品数据一致，已取消订单不计入累计订单数与模拟销售额）。
+- 决策/风险：
+  - 未实现可选的今日订单数/今日销售额与图表、导出（符合 M5 卡片式统计范围）。
+  - 低库存按 PRD 字面口径统计全部商品（含已下架），页面说明已标注；订单数口径与 M5-08 用户列表的“订单数含已取消”不同，看板按 PRD §14.6 明确排除已取消。
+  - M5-04 至 M5-09 改动均未提交 Git。
+- 下一步：M5-10（未开始）。
+
+## 2026-12-20 · M5-10 M5 测试与验收 · 完成
+
+- 改动：
+  - 新增 [tests/e2e/a11y-admin.spec.ts](tests/e2e/a11y-admin.spec.ts)：管理员登录后对 `/admin`、`/admin/products`、`/admin/products/new`、`/admin/products/[id]/edit`、`/admin/orders`、`/admin/orders/[orderId]`（含取消订单确认弹窗）、`/admin/users` 执行 axe WCAG 2.1 A/AA 扫描无违规。
+  - 新增 [tests/e2e/m5-acceptance.spec.ts](tests/e2e/m5-acceptance.spec.ts)：AAC-01 全部后台路由匿名/普通用户拦截且无后台内容或 PII；AAC-09 管理员在 768/1024/1440 访问 7 个后台关键页无横向溢出且标题可见；AAC-10 商品上架、订单发货、取消订单确认弹窗点击取消后数据库不变，有历史订单商品删除按钮禁用。
+  - 修复 axe 发现的无障碍问题：后台订单列表“查看订单”链接可见文字与 `aria-label` 不一致（改为可见“查看订单”），后台用户列表“查看订单”链接可访问名称改为 `查看订单：<昵称>`（包含可见文字），同步更新 `tests/e2e/admin-users.spec.ts`。
+  - 新增 [docs/M5-ACCEPTANCE.md](docs/M5-ACCEPTANCE.md)：验证汇总、AAC-01~10 逐条证据与结论、人工复验步骤、残余风险。
+  - 文档同步：README 路线图勾选 M5-10 并引用验收记录；BACKLOG 更新 M5-01 权限守卫项与 M4-07 AC-22 后台回归项；CLAUDE.md Current state 与 §9 更新为 M5 全部任务完成。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 19 files / 168 tests、`npm run build` ✅。
+  - `npm run test:integration` ✅ 11 files / 55 tests。
+  - 默认 E2E：新增 `a11y-admin.spec.ts + m5-acceptance.spec.ts` 首次运行 1 passed / 1 failed（axe 发现 `/admin/orders` `label-content-name-mismatch`），修复后 2 passed；`npm run test:e2e` ✅ 112 passed；`npm run test:e2e:catalog` ✅ 5 passed。
+- 安全与权限审查：
+  - **越权覆盖闭合**：M5-03/04/06/07 的真实 Server Action 请求在匿名与普通用户上下文重放均被拒绝且不写库；M5-10 综合 E2E 覆盖全部后台路由的匿名/USER 拦截；用户与订单 PII 页面不向非管理员泄露。
+  - **无障碍**：后台关键页与确认弹窗 axe 无违规；修复链接可访问名称与可见文字不一致。
+  - **数据边界**：未改 schema/迁移，无新依赖，不输出密钥；测试临时数据在 `finally` 清理。
+- 验收：AAC-01 ~ AAC-10 全部 ✅（证据与人工复验步骤见 `docs/M5-ACCEPTANCE.md`）；M5 里程碑完成。
+- 决策/风险：
+  - 看板全局数值精确一致性由串行集成测试验证；默认 E2E 并行时其他用例会改库，因此 E2E 校验卡片展示/格式/权限而不比对全局数值。
+  - `AuditLog` 审计日志（PRD P1）仍未实现；M5 尚未部署到公网。
+  - M5-04 至 M5-10 改动均未提交 Git。
+- 下一步：M5 全部任务完成，等待用户指示（例如提交、部署或后续 P1）。

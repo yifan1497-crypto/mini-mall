@@ -10,8 +10,11 @@ import {
 } from "@/lib/admin-product-form";
 import {
   createProductFromForm,
+  deleteProductFromAdmin,
+  setProductActiveFromAdmin,
   updateProductFromForm,
 } from "@/lib/admin-product-operations";
+import type { AdminProductRowActionState } from "@/lib/admin-products";
 import { requireAdminAction } from "@/lib/auth-guards";
 
 const FORBIDDEN_MESSAGE = "无权限执行该操作。";
@@ -29,6 +32,8 @@ function revalidateProductPaths(slugs: string[]) {
       revalidatePath(`/products/${slug}`);
     }
   }
+  revalidatePath("/cart");
+  revalidatePath("/checkout");
   revalidatePath("/admin/products");
 }
 
@@ -120,4 +125,73 @@ export async function updateProductAction(
   ]);
   revalidatePath(`/admin/products/${id}/edit`);
   redirect("/admin/products?saved=updated");
+}
+
+/**
+ * 上架 / 下架商品（M5-04）。
+ * 第一行校验管理员会话；只更新 isActive，不改历史订单快照。
+ */
+export async function toggleProductActiveAction(
+  _prevState: AdminProductRowActionState,
+  formData: FormData,
+): Promise<AdminProductRowActionState> {
+  const guard = await requireAdminAction();
+
+  if (!guard.ok) {
+    return { status: "error", message: FORBIDDEN_MESSAGE };
+  }
+
+  const id = readFormString(formData, "id").trim();
+  const activeRaw = readFormString(formData, "isActive").trim();
+
+  if (activeRaw !== "true" && activeRaw !== "false") {
+    return { status: "error", message: "操作参数无效，请刷新页面后重试。" };
+  }
+
+  const nextActive = activeRaw === "true";
+
+  if (!id) {
+    return { status: "error", message: "商品不存在或已被删除。" };
+  }
+
+  const result = await setProductActiveFromAdmin(id, nextActive);
+
+  if (!result.ok) {
+    return { status: "error", message: result.formError };
+  }
+
+  revalidateProductPaths([result.product.slug]);
+  redirect(
+    `/admin/products?saved=${nextActive ? "activated" : "deactivated"}`,
+  );
+}
+
+/**
+ * 删除商品（M5-04）。
+ * 第一行校验管理员会话；有历史订单只能下架，无订单才允许物理删除。
+ */
+export async function deleteProductAction(
+  _prevState: AdminProductRowActionState,
+  formData: FormData,
+): Promise<AdminProductRowActionState> {
+  const guard = await requireAdminAction();
+
+  if (!guard.ok) {
+    return { status: "error", message: FORBIDDEN_MESSAGE };
+  }
+
+  const id = readFormString(formData, "id").trim();
+
+  if (!id) {
+    return { status: "error", message: "商品不存在或已被删除。" };
+  }
+
+  const result = await deleteProductFromAdmin(id);
+
+  if (!result.ok) {
+    return { status: "error", message: result.formError };
+  }
+
+  revalidateProductPaths([result.product.slug]);
+  redirect("/admin/products?saved=deleted");
 }
