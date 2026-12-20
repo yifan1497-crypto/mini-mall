@@ -1323,3 +1323,17 @@
   - 种子描述错字修正仅对全新 seed 生效；已有数据库行不会被 seed 覆盖，需在后台编辑修正。
   - 保留未做：CSP、登录限流、审计日志、Prisma 补丁、`idempotencyKey` 复合唯一迁移、订单号 >9999 策略、Vercel Preview trusted origins、管理员 emailVerified、E2E 测试分支隔离/清理、依赖与仓库整理。
 - 下一步：等待用户指示（例如提交/部署或开始 P1）。
+
+## 2026-12-20 · M5 生产部署 · 完成
+
+- 部署：GitHub `main` 推送提交 `0a0e136`（包含 M5-01~M5-10 与 BACKLOG 修复）后自动触发 Vercel Production 构建；公网 `https://mini-mall-siis.vercel.app/` 已提供最新版本。
+- 数据库：M5 未新增 Prisma schema 或迁移（`prisma/migrations/` 仍为 `init` 与 `user_email_lower_unique` 两个迁移，M4-06 已应用到 Neon `main`），本次未执行生产迁移或种子，未修改生产数据。
+- 验证：
+  - 匿名访问 `/`、`/products` 返回 200；响应含 `Strict-Transport-Security`、`X-Content-Type-Options: nosniff`、`Referrer-Policy`、`Permissions-Policy`；商品页筛选文案包含“60 元以下 / 60~99 元 / ≥100 元”，确认线上为提交 `0a0e136`。
+  - 匿名访问 `/admin`、`/admin/products` 返回 307 并跳转 `/login?next=%2Fadmin`；`/api/auth/get-session` 返回 200 且含安全响应头（含 `X-Frame-Options: DENY`）。
+  - 使用生产管理员账号做只读冒烟（未输出任何凭据）：登录 200；`/admin` 200（后台管理 / 累计订单数 / 待发货订单数）、`/admin/products` 200（全部商品 / 新增商品）、`/admin/orders` 200（订单列表）、`/admin/users` 200（用户列表）、`/admin/products/new` 200；冒烟后调用登出接口返回 200，已使本次会话失效。
+- 安全审查：未打印、提交或写入任何密钥；管理员冒烟仅访问只读页面并主动登出；未对 Neon `main` 执行迁移、种子或数据修改。
+- 风险/待办：
+  - Vercel Preview 的 `BETTER_AUTH_TRUSTED_ORIGINS` 仍待配置；管理员 `emailVerified` 策略待决定。
+  - 既有生产商品的“带到一点”描述错字不会因 seed 重跑自动更新（种子 upsert 现不覆盖已有行），可在后台商品编辑中修正。
+- 下一步：等待用户指示（例如提交本次文档更新或开始 P1）。
