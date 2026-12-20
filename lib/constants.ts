@@ -8,13 +8,6 @@ export const ROAST_LABELS: Record<RoastLevel, string> = {
   DARK: "深烘",
 };
 
-export const ORIGINS = [
-  "埃塞俄比亚",
-  "哥伦比亚",
-  "危地马拉",
-  "云南",
-] as const;
-
 export const PROCESS_METHODS = ["WASHED", "NATURAL", "HONEY"] as const;
 
 export type ProcessMethod = (typeof PROCESS_METHODS)[number];

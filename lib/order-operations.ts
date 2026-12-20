@@ -142,16 +142,6 @@ export async function createOrderFromCart(input: {
             id: true,
             productId: true,
             quantity: true,
-            product: {
-              select: {
-                name: true,
-                weightGrams: true,
-                priceCents: true,
-                imageUrl: true,
-                isActive: true,
-                stock: true,
-              },
-            },
           },
         });
 
@@ -175,25 +165,40 @@ export async function createOrderFromCart(input: {
             item.quantity < 1 ||
             item.quantity > 99
           ) {
+            const current = await tx.product.findUnique({
+              where: { id: item.productId },
+              select: { name: true, stock: true },
+            });
             throw new OrderCreationError("ITEM_UNAVAILABLE", {
               productId: item.productId,
-              name: item.product.name,
+              name: current?.name ?? "商品",
               reason: "INVALID_QUANTITY",
-              availableStock: item.product.stock,
+              availableStock: current?.stock ?? 0,
             });
           }
 
-          // 条件扣减：只有上架且库存足够时才成功，防止超卖。
-          const updated = await tx.product.updateMany({
-            where: {
-              id: item.productId,
-              isActive: true,
-              stock: { gte: item.quantity },
-            },
-            data: { stock: { decrement: item.quantity } },
-          });
+          // 条件扣减并在同一语句返回权威商品数据：只有上架且库存足够时才成功，
+          // 防止超卖；同时避免先读快照再扣减时管理员并发改价导致订单使用旧价格。
+          const updatedRows = await tx.$queryRaw<
+            Array<{
+              name: string;
+              weightGrams: number;
+              priceCents: number;
+              imageUrl: string;
+              stock: number;
+            }>
+          >`
+            UPDATE "Product"
+            SET stock = stock - ${item.quantity}::int,
+                "updatedAt" = NOW()
+            WHERE id = ${item.productId}
+              AND "isActive" = true
+              AND stock >= ${item.quantity}::int
+            RETURNING name, "weightGrams", "priceCents", "imageUrl", stock
+          `;
+          const product = updatedRows[0];
 
-          if (updated.count !== 1) {
+          if (!product) {
             const current = await tx.product.findUnique({
               where: { id: item.productId },
               select: { name: true, isActive: true, stock: true },
@@ -208,30 +213,30 @@ export async function createOrderFromCart(input: {
 
             throw new OrderCreationError("ITEM_UNAVAILABLE", {
               productId: item.productId,
-              name: current?.name ?? item.product.name,
+              name: current?.name ?? "商品",
               reason,
               availableStock: current?.stock ?? 0,
             });
           }
 
           if (
-            !Number.isSafeInteger(item.product.priceCents) ||
-            item.product.priceCents <= 0
+            !Number.isSafeInteger(product.priceCents) ||
+            product.priceCents <= 0
           ) {
             throw new Error("商品价格异常，无法创建订单。");
           }
 
           const lineTotalCents = calculateLineTotalCents(
-            item.product.priceCents,
+            product.priceCents,
             item.quantity,
           );
 
           snapshots.push({
             productId: item.productId,
-            productName: item.product.name,
-            productSpec: `${item.product.weightGrams}g`,
-            unitPriceCents: item.product.priceCents,
-            imageUrl: item.product.imageUrl,
+            productName: product.name,
+            productSpec: `${product.weightGrams}g`,
+            unitPriceCents: product.priceCents,
+            imageUrl: product.imageUrl,
             quantity: item.quantity,
             lineTotalCents,
           });

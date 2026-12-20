@@ -126,7 +126,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
     priceCents: 12800,
     stock: 0,
     description:
-      "娜玲珑产区采用小批量日晒，成熟李子与黑巧克力的厚实风味，带到一点香草般的甜美尾韵。",
+      "娜玲珑产区采用小批量日晒，成熟李子与黑巧克力的厚实风味，带出一点香草般的甜美尾韵。",
     imageUrl: "/images/products/colombia-narino-natural.webp",
     isActive: true,
     isFeatured: false,
@@ -212,3 +212,16 @@ export const SEED_PRODUCTS: SeedProduct[] = [
     isFeatured: false,
   },
 ];
+
+/**
+ * 种子商品的 upsert 参数：只补齐缺失商品，不覆盖已有商品。
+ * 已有商品的库存、价格、简介与上下架/精选状态可能已被管理员或订单修改，
+ * 重复执行 seed 不得重置这些字段（update 保持为空对象）。
+ */
+export function buildSeedProductUpsert(product: SeedProduct) {
+  return {
+    where: { slug: product.slug },
+    create: product,
+    update: {},
+  };
+}

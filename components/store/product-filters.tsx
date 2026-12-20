@@ -5,7 +5,7 @@ import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ClearFiltersLink } from "@/components/store/clear-filters-link";
 import { Input } from "@/components/ui/input";
-import { ORIGINS, ROAST_LABELS, ROAST_LEVELS } from "@/lib/constants";
+import { ROAST_LABELS, ROAST_LEVELS } from "@/lib/constants";
 import {
   KEYWORD_MAX_LENGTH,
   PRICE_RANGE_LABELS,
@@ -19,8 +19,10 @@ const optionLabelClassName =
 
 export function ProductFiltersForm({
   filters,
+  originOptions,
 }: {
   filters: ProductFilters;
+  originOptions: readonly string[];
 }) {
   const [open, setOpen] = useState(false);
 
@@ -93,7 +95,7 @@ export function ProductFiltersForm({
           <fieldset className="min-w-0">
             <legend className="text-sm font-medium">产区</legend>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
-              {ORIGINS.map((origin) => (
+              {originOptions.map((origin) => (
                 <label
                   key={origin}
                   className={optionLabelClassName}

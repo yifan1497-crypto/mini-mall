@@ -26,26 +26,26 @@
 
 ## M2-01 注册/登录/登出
 
-- [ ] 注册表单实现确认密码、昵称/邮箱/密码字段级中文提示，并映射服务端 400/422 错误。
-- [ ] 注册成功后自动登录的 UI 流程（服务端已返回会话）。
-- [ ] 邮箱 trim 与服务端校验已由 auth hook 提供；表单仍需即时反馈。
-- [ ] 保持 MVP 不做资料编辑：`/update-user` 已在服务端禁用，前端不要提供入口。
+- [x] 注册表单实现确认密码、昵称/邮箱/密码字段级中文提示，并映射服务端 400/422 错误。（2026-12-20 复核：`components/auth/register-form.tsx` 与 `app/(auth)/actions.ts` 已实现，E2E 覆盖见 `tests/e2e/auth.spec.ts`）
+- [x] 注册成功后自动登录的 UI 流程（服务端已返回会话）。（2026-12-20 复核：注册成功自动登录并跳转，E2E 已覆盖）
+- [x] 邮箱 trim 与服务端校验已由 auth hook 提供；表单仍需即时反馈。（2026-12-20 复核：`lib/auth-validation.ts` 与表单错误展示已覆盖）
+- [x] 保持 MVP 不做资料编辑：`/update-user` 已在服务端禁用，前端不要提供入口。（2026-12-20 复核：认证端点白名单与安全 E2E 已覆盖，无前端入口）
 
 ## M2-02 受保护路由与会话
 
-- [ ] 使用 `requireUser`/`requireAdmin` 接入购物车、结算、我的订单等受保护页面，并记录登录返回地址。
-- [ ] 增加守卫的集成负向测试：匿名跳转 `/login`、普通用户访问管理区回首页、管理员放行、过期会话回登录。
+- [x] 使用 `requireUser`/`requireAdmin` 接入购物车、结算、我的订单等受保护页面，并记录登录返回地址。（2026-12-20 复核：`app/(store)/cart`、`checkout`、`orders` 等已接入 `requireUser`，`next` 参数安全校验见 `lib/redirect.ts`）
+- [x] 增加守卫的集成负向测试：匿名跳转 `/login`、普通用户访问管理区回首页、管理员放行、过期会话回登录。（2026-12-20 复核：E2E 见 `tests/e2e/protected-routes.spec.ts`、`tests/e2e/admin-access.spec.ts` 与过期会话集成测试）
 
 ## M4-04 安全加固
 
 - [x] **`/get-session` 返回 `session.token`**：已在 auth route handler 的 HTTP 响应中裁剪 `session.token`（服务端 `auth.api.getSession` 不变），`auth.spec.ts` 断言响应不含 token。
 - [x] **Better Auth 端点面盘点**：已改为白名单，仅 `/sign-up/email`、`/sign-in/email`、`/sign-out`、`/get-session`；其他账号端点 E2E 验证返回 403/404。
 - [x] 安全响应头与 HSTS：`next.config.ts` 已配置 `X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`、HSTS，关闭 `X-Powered-By`。
-- [ ] **CSP（P1）**：按任务/PRD 暂缓；引入时需评估 Next.js 内联脚本（nonce/hash）与 `next/image`。
-- [ ] **npm audit**：`effect` 间接 ReDoS（Prisma CLI 配置路径）仍为 3 个 high；随 Prisma 补丁升级处理，不要用 `--force` 降级到 Prisma 6；CI 已加信息性 `npm audit --audit-level=high || true` 步骤。
-- [ ] 登录限流/暴力破解按 PRD 属 P1；生产默认限流保持，不提前实现锁定/验证码。
-- [ ] 登录/注册 Server Action 直接调用 `auth.api`，不经过 Better Auth `/api/auth/*` HTTP 路由的默认限流中间件；如需生产限流，应在 Action 层实现或改为经 handler 调用，按 P1 评估。
-- [ ] HTTPS 实际传输与 HSTS 生效需在 M4-06 公网部署后复核。
+- [ ] **CSP（P1）**：按任务/PRD 暂缓；引入时需评估 Next.js 内联脚本（nonce/hash）与 `next/image`。（2026-12-20 复核：P1 功能，本次范围外）
+- [ ] **npm audit**：`effect` 间接 ReDoS（Prisma CLI 配置路径）仍为 3 个 high；随 Prisma 补丁升级处理，不要用 `--force` 降级到 Prisma 6；CI 已加信息性 `npm audit --audit-level=high || true` 步骤。（2026-12-20 复核：上游补丁依赖，保留）
+- [ ] 登录限流/暴力破解按 PRD 属 P1；生产默认限流保持，不提前实现锁定/验证码。（2026-12-20 复核：P1 功能，保留）
+- [ ] 登录/注册 Server Action 直接调用 `auth.api`，不经过 Better Auth `/api/auth/*` HTTP 路由的默认限流中间件；如需生产限流，应在 Action 层实现或改为经 handler 调用，按 P1 评估。（2026-12-20 复核：P1 功能，保留）
+- [x] HTTPS 实际传输与 HSTS 生效需在 M4-06 公网部署后复核。（2026-12-20 复核：M4-06 已在 Vercel Production 验证 HTTPS、安全响应头与 Secure Cookie）
 
 ## M4-05 性能与图片优化
 
@@ -75,24 +75,24 @@
 
 ## M1 代码审查遗留（待后续验收处理）
 
-- [ ] `lib/filters.ts` 价格档位不连续：`<5900 / 5900~5999 / >=6000` 与标称（≤59 / 60~99 / ≥100）之间在 5901~5999 分存在空洞，需统一边界并补边界测试（e.g. ¥59.50）。
-- [ ] `prisma/seed.ts` upsert 的 `update` 覆盖 stock/price/description/isActive/isFeatured，重复 seed 会重置库存与上下架状态；需把可变字段移出 update 或提供显式重置路径。
+- [x] `lib/filters.ts` 价格档位不连续：`<5900 / 5900~5999 / >=6000` 与标称（≤59 / 60~99 / ≥100）之间在 5901~5999 分存在空洞，需统一边界并补边界测试（e.g. ¥59.50）。（2026-12-20 已修复：`<6000 / 6000~9999 / ≥10000` 连续无空洞，标签为“60 元以下 / 60~99 元 / ≥100 元”；`tests/unit/filters.test.ts` 覆盖 ¥59.50 与全部边界）
+- [x] `prisma/seed.ts` upsert 的 `update` 覆盖 stock/price/description/isActive/isFeatured，重复 seed 会重置库存与上下架状态；需把可变字段移出 update 或提供显式重置路径。（2026-12-20 已修复：`buildSeedProductUpsert` 的 `update` 为空对象，只创建缺失商品；`tests/integration/seed-products.test.ts` 验证重复 upsert 保留管理员/订单修改的字段）
 - [x] 筛选表单清空后非受控输入可能保留未提交的勾选/输入（`key` 未变化时），需显式 reset 或改受控。（M1-07 已通过 `ClearFiltersLink` 显式 `form.reset()` 修复并补 E2E）
-- [ ] 产区筛选依赖 `ORIGINS` 固定四项，后台新增其他产区后无法筛选；需动态派生选项或约束后台产区输入。
-- [ ] 首页精选按 `createdAt asc` 取前 4，新设为精选的商品可能永远无法展示；需调整排序/规则。
-- [ ] `q` 先 trim 再按 UTF-16 截断可能留下尾部空格或切断代理对；建议先截断再 trim 并按码点截断。
-- [ ] 商品列表未按 ARCHITECTURE §7.1 使用 Zod 与 Prisma `where` 组合（手写解析 + 内存过滤），需批准更新架构说明或引入依赖对齐。
-- [ ] 详情页占位说明用 `aria-describedby` 关联禁用按钮，键盘/读屏不可达；需改为可聚焦容器或可见关联文本。
-- [ ] E2E 依赖 dev 数据库精确数量（12 款、24 个数量选项等），需隔离到受守卫测试分支和/或改为结构性断言。
+- [x] 产区筛选依赖 `ORIGINS` 固定四项，后台新增其他产区后无法筛选；需动态派生选项或约束后台产区输入。（2026-12-20 已修复：`collectOriginOptions` 从当前上架商品派生产区，移除固定 `ORIGINS`；单元测试与 `tests/e2e-catalog/admin-product-form.spec.ts` 用后台新增产区“巴拿马”验证筛选）
+- [x] 首页精选按 `createdAt asc` 取前 4，新设为精选的商品可能永远无法展示；需调整排序/规则。（2026-12-20 已修复：改为 `updatedAt desc, slug asc`；catalog E2E 验证新设精选商品出现在首页；库存变动也会刷新 `updatedAt` 的权衡已记录）
+- [x] `q` 先 trim 再按 UTF-16 截断可能留下尾部空格或切断代理对；建议先截断再 trim 并按码点截断。（2026-12-20 已修复：按 Unicode 码点截断并去除截断后尾部空格；`tests/unit/filters.test.ts` 覆盖 emoji 代理对与尾部空格）
+- [x] 商品列表未按 ARCHITECTURE §7.1 使用 Zod 与 Prisma `where` 组合（手写解析 + 内存过滤），需批准更新架构说明或引入依赖对齐。（2026-12-20 经用户批准更新 `docs/ARCHITECTURE.md` §7.1，记录当前纯函数过滤实现与规模理由）
+- [x] 详情页占位说明用 `aria-describedby` 关联禁用按钮，键盘/读屏不可达；需改为可聚焦容器或可见关联文本。（2026-12-20 复核：当前 `AddToCartForm` 售罄时直接展示禁用的“售罄”按钮与数量选择，不再使用不可达的 `aria-describedby` 占位说明）
+- [ ] E2E 依赖 dev 数据库精确数量（12 款、24 个数量选项等），需隔离到受守卫测试分支和/或改为结构性断言。（2026-12-20 复核：E2E 隔离/清理不在本次缺陷修复范围，保留）
 - [ ] M2-01~M2-04 E2E 会在开发库创建 `e2e-m201-*` ~ `e2e-m205-*` / `e2e-m301-*` / `e2e-m303-*` ~ `e2e-m306-*` / `e2e-m402-*` ~ `e2e-m404-*` 测试用户与购物车项（每次运行唯一邮箱），需随 E2E 隔离到测试分支或增加清理机制。M2-04 的 `cart-page.spec.ts` 为构造库存不足/售罄/角标 99+ 边界，直接通过 Neon HTTP 执行参数化 SQL 写入并清理当前测试用户的购物车项，不修改商品数据。M3-03/M3-04/M3-06 的 `order.spec.ts` / `order-success.spec.ts` / `m3-flow.spec.ts` 会短暂修改 `yunnan-lincang-washed` / `colombia-cauca-washed` / `guatemala-huehuetenango-honey` / `ethiopia-harar-natural` / `colombia-huila-washed` / `guatemala-antigua-washed` 库存并在 `finally` 恢复、删除测试订单与购物车项；待 E2E 隔离到测试分支后移除这些生产开发库副作用。
 - [ ] Playwright 默认 16 workers 本地并行访问 Neon dev 库时偶发 WebSocket 网络错误（页面报错/动作卡住）；M2-05 已将认证注册/登录跳转断言等待放宽到 15 秒，`--workers=2` 全量 57 用例稳定通过；待 E2E 隔离到测试分支后复测更高并发。
-- [ ] `lib/seed-products.ts` 哥伦比亚 娜玲珑 日晒描述错字“带到一点香草般的甜美尾韵”应改为“带出/带有”。
+- [x] `lib/seed-products.ts` 哥伦比亚 娜玲珑 日晒描述错字“带到一点香草般的甜美尾韵”应改为“带出/带有”。（2026-12-20 已改为“带出一点”；注意已有数据库行不会被 seed 重写，可通过后台编辑修正）
 
 ## M3 代码审查遗留
 
-- [ ] `lib/order-operations.ts` 在事务内先读取商品快照再条件扣减；M5 允许管理员编辑价格时，若与下单并发，订单可能使用扣减前读取的旧价格。M5 前评估在扣减后重读商品或使用 `UPDATE ... RETURNING` 原子获取快照/价格。
-- [ ] `Order.idempotencyKey` 目前是全局唯一约束（UUID 生成，碰撞概率极低），跨用户误撞时返回通用冲突；如需多租户语义可在后续迁移为 `(userId, idempotencyKey)` 复合唯一。
-- [ ] `formatOrderNo` 当日序号超过 9999 时输出 5 位序号（保持唯一）；如业务要求严格 4 位需明确溢出策略（拒绝或扩位）。
+- [x] `lib/order-operations.ts` 在事务内先读取商品快照再条件扣减；M5 允许管理员编辑价格时，若与下单并发，订单可能使用扣减前读取的旧价格。M5 前评估在扣减后重读商品或使用 `UPDATE ... RETURNING` 原子获取快照/价格。（2026-12-20 已修复：事务内使用参数化 `UPDATE ... RETURNING` 原子扣减并返回权威快照；`tests/integration/order.test.ts` 新增并发改价用例验证订单使用扣减时最新价格）
+- [ ] `Order.idempotencyKey` 目前是全局唯一约束（UUID 生成，碰撞概率极低），跨用户误撞时返回通用冲突；如需多租户语义可在后续迁移为 `(userId, idempotencyKey)` 复合唯一。（2026-12-20 复核：需要 schema 迁移，不在本次范围，保留现状）
+- [ ] `formatOrderNo` 当日序号超过 9999 时输出 5 位序号（保持唯一）；如业务要求严格 4 位需明确溢出策略（拒绝或扩位）。（2026-12-20 复核：当前 5 位输出保持唯一，作为已记录设计决策保留）
 
 ## M3-04 后续衔接
 
@@ -100,7 +100,7 @@
 
 ## M4-01 遗留
 
-- [ ] 移动端触控尺寸已覆盖导航、筛选、加购、购物车与结算主按钮；对话框取消/确认等次级按钮仍使用默认高度，M4-03 无障碍基础阶段统一审计。
+- [x] 移动端触控尺寸已覆盖导航、筛选、加购、购物车与结算主按钮；对话框取消/确认等次级按钮仍使用默认高度，M4-03 无障碍基础阶段统一审计。（2026-12-20 已修复：`AlertDialogAction` / `AlertDialogCancel` 默认 `h-11 sm:h-9`，移动端 ≥44px）
 - [ ] 移动端筛选面板在提交/清除后按新 URL 重新挂载并默认收起；若用户反馈不便，可评估保留展开状态（需客户端状态同步 URL）。
 
 ## M4-02 遗留
@@ -121,10 +121,14 @@
 ## M4-07 遗留
 
 - [ ] 浏览器矩阵目前覆盖 Playwright 的 Chromium/Firefox/WebKit 引擎与 Pixel 7/iPhone 13 设备模拟；未在真实 Edge、macOS Safari、iOS/Android 真机手工复测，上线宣传前可补一次真机点检。
-- [ ] E2E 用例默认在 dev 分支创建 `e2e-*` 测试账号且不自动清理；后续可为 E2E 增加统一清理钩子或独立测试分支。
+- [ ] E2E 用例默认在 dev 分支创建 `e2e-*` 测试账号且不自动清理；后续可为 E2E 增加统一清理钩子或独立测试分支。（2026-12-20 复核：E2E 清理/测试分支隔离不在本次范围，保留）
 - [x] M5 实现真实商品编辑/下架后，用后台操作补一条 AC-22 快照不变回归测试。（M5-03 集成/目录 E2E 验证编辑不影响历史订单快照；M5-04 集成/E2E 验证下架后历史订单快照不变）
 - [ ] Linux 上运行 WebKit 矩阵项目需要系统依赖（Ubuntu 26.04：`libevent-2.1-7t64 libavif16 libmanette-0.2-0`），可在 README/CI 文档中补充。
 
 ## M5-01 遗留
 
 - [x] 后台写操作越权 E2E 已在 M5-03 补齐：捕获管理员表单真实 Server Action 请求（去除管理员 Cookie）后在匿名与普通用户上下文重放，确认服务端返回无权限提示且无数据库写入。
+
+## 2026-12-20 修复批次说明
+
+已修复：商品筛选价格边界/关键词截断/动态产区、首页精选排序、种子 upsert 不覆盖可变字段与描述错字、下单事务快照竞态、弹窗按钮触控高度、已登录 `update-user` 403 测试；同步更新 `docs/ARCHITECTURE.md` §7.1（纯函数筛选实现）。其余未勾选项为 P1 功能、需 schema 迁移/依赖/部署环境决策或 E2E 测试分支隔离事项，本次未改动。

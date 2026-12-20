@@ -1295,3 +1295,31 @@
   - `AuditLog` 审计日志（PRD P1）仍未实现；M5 尚未部署到公网。
   - M5-04 至 M5-10 改动均未提交 Git。
 - 下一步：M5 全部任务完成，等待用户指示（例如提交、部署或后续 P1）。
+
+## 2026-12-20 · BACKLOG 代码缺陷修复 · 完成
+
+- 范围：按用户确认仅修复 `docs/BACKLOG.md` 中明确的代码缺陷，不改 schema/迁移、不加依赖、不动部署环境、不实现 P1 功能。同步更新 `docs/ARCHITECTURE.md` §7.1（已获用户批准）与 BACKLOG 勾选说明。
+- 改动：
+  - 商品筛选：`lib/filters.ts` 价格档位改为连续无空洞的 `<6000 / 6000~9999 / ≥10000` 分，标签同步为“60 元以下 / 60~99 元 / ≥100 元”；关键词按 Unicode 码点截断 50 并去除截断后尾部空格；新增 `collectOriginOptions` 从当前上架商品动态派生产区（移除固定 `ORIGINS`），`parseProductFilters` 接收动态产区列表；`components/store/product-filters.tsx` 与 `app/(store)/products/(list)/page.tsx` 接入动态产区。
+  - 首页：`app/(store)/(home)/page.tsx` 精选排序改为 `updatedAt desc, slug asc`，新设为精选/最近编辑的商品优先展示（记录库存变动也会刷新 `updatedAt` 的权衡）。
+  - 种子：`lib/seed-products.ts` 新增 `buildSeedProductUpsert`（`update: {}`），`prisma/seed.ts` 改用它，重复 seed 不再覆盖已有商品的 stock/price/description/isActive/isFeatured；修正娜玲珑日晒描述错字“带到一点”→“带出一点”。
+  - 下单事务（高风险）：`lib/order-operations.ts` 的 `createOrderFromCart` 不再预读商品快照，改为事务内参数化原生 SQL `UPDATE "Product" ... WHERE id/isActive/stock >= q RETURNING name, weightGrams, priceCents, imageUrl, stock` 原子扣减并返回权威快照后生成 OrderItem；保留用户行锁、productId 升序、失败回滚、幂等键、订单号计数器与清空购物车逻辑。
+  - 无障碍/安全：`components/ui/alert-dialog.tsx` 确认/取消按钮默认 `h-11 sm:h-9`（移动端 ≥44px）；`tests/e2e/security.spec.ts` 增加已登录用户携带 Cookie 与同源 Origin 调用 `/api/auth/update-user` 返回 403 且数据库未被修改的用例。
+  - 测试：`tests/unit/filters.test.ts` 增加价格边界/¥59.50/代理对截断/动态产区测试；`tests/unit/seed-products.test.ts` 增加 upsert 字段与错字断言，同步价格辅助边界；新增 `tests/integration/seed-products.test.ts`；`tests/integration/order.test.ts` 新增并发改价快照用例；`tests/e2e-catalog/admin-product-form.spec.ts` 改为使用后台新增产区“巴拿马”验证动态产区筛选，并断言新设精选商品出现在首页。
+  - 文档：`docs/ARCHITECTURE.md` §7.1 更新为实际纯函数筛选实现；`docs/BACKLOG.md` 勾选本次修复项并注明保留项（P1、schema 迁移、部署环境、依赖整理、E2E 隔离等）。
+- 验证（Node 22.24.0）：
+  - `npm run lint` ✅、`npm run typecheck` ✅、`npm test` ✅ 19 files / 175 tests、`npm run build` ✅。
+  - `npm run test:integration` ✅ 12 files / 58 tests（含新增 order 并发改价与 seed upsert 用例；守卫 test 分支）。
+  - `npm run test:e2e` ✅ 113 passed（含新增已登录 update-user 403 用例）；`npm run test:e2e:catalog` ✅ 5 passed（含动态产区与首页精选断言）。
+- 安全审查（高风险：订单创建事务与快照）：
+  - **快照原子性**：库存条件扣减与权威商品字段读取由单条参数化 `UPDATE ... RETURNING` 完成，管理员并发改价时订单使用扣减时的最新价格；`tests/integration/order.test.ts` 用独立事务锁行改价并并发下单验证（旧实现会读旧价）。
+  - **负向与回滚**：现有集成测试复验已下架/售罄/库存不足拒绝、任一商品失败整笔回滚（无部分扣减/部分订单）、同用户不同幂等键并发仅一单、同幂等键并发返回同一订单、订单号唯一与计数器自愈。
+  - **边界**：数量在 SQL 前校验 1~99 安全整数并显式 `::int` 参数绑定；价格在扣减后校验正整数，异常抛错触发回滚；未改 schema/迁移、无新依赖、未输出或提交密钥；`.env.test.local` 仅由守卫读取、未打印。
+  - **权限**：新增 E2E 证明有效会话下 `/api/auth/update-user` 仍被认证端点白名单拒绝（403）且用户数据不变。
+- 验收：无新增 AC；原 AC-01~32 与 AAC-01~10 回归通过。BACKLOG 中本次范围内的代码缺陷均已修复并有测试覆盖；保留项已注明原因。
+- 决策/风险：
+  - 价格首档标签由 PRD 的“≤59 元”改为“60 元以下”（用户确认），对整数元价格与 PRD 等价并消除 ¥59.01~¥59.99 空洞；`docs/PRD.md` 未修改。
+  - 首页精选按 `updatedAt` 排序无需新字段/迁移，但下单扣库存也会刷新 `updatedAt`，热门商品可能更靠前。
+  - 种子描述错字修正仅对全新 seed 生效；已有数据库行不会被 seed 覆盖，需在后台编辑修正。
+  - 保留未做：CSP、登录限流、审计日志、Prisma 补丁、`idempotencyKey` 复合唯一迁移、订单号 >9999 策略、Vercel Preview trusted origins、管理员 emailVerified、E2E 测试分支隔离/清理、依赖与仓库整理。
+- 下一步：等待用户指示（例如提交/部署或开始 P1）。

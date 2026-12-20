@@ -10,7 +10,10 @@ import {
   decideSeedAction,
   validateSeedCredentials,
 } from "../lib/seed-admin";
-import { SEED_PRODUCTS } from "../lib/seed-products";
+import {
+  buildSeedProductUpsert,
+  SEED_PRODUCTS,
+} from "../lib/seed-products";
 
 // Prisma CLI 不会自动读取 .env.local；先加载本地文件，再回退到 .env。
 // 已存在的进程环境变量优先（CI / 部署平台注入）。
@@ -99,13 +102,10 @@ export async function runSeed() {
       console.log("管理员账号已创建；已清理种子登录产生的会话。");
     }
 
-    // 商品种子：按唯一 slug upsert，可重复执行且不产生重复商品。
+    // 商品种子：按唯一 slug upsert，可重复执行且不产生重复商品；
+    // 只新建缺失商品，不覆盖已有商品的库存、价格、简介与上下架/精选状态。
     for (const product of SEED_PRODUCTS) {
-      await prisma.product.upsert({
-        where: { slug: product.slug },
-        update: product,
-        create: product,
-      });
+      await prisma.product.upsert(buildSeedProductUpsert(product));
     }
 
     console.log(`商品种子完成：${SEED_PRODUCTS.length} 款已按 slug 幂等写入。`);

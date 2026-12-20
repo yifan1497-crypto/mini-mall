@@ -5,6 +5,7 @@ import { ProductFiltersForm } from "@/components/store/product-filters";
 import { Button } from "@/components/ui/button";
 import { prisma } from "@/lib/db";
 import {
+  collectOriginOptions,
   filterProducts,
   hasActiveFilters,
   parseProductFilters,
@@ -20,9 +21,6 @@ export const metadata: Metadata = {
 export default async function ProductsPage({
   searchParams,
 }: PageProps<"/products">) {
-  const filters = parseProductFilters(await searchParams);
-  const isFiltered = hasActiveFilters(filters);
-
   const activeProducts = await prisma.product.findMany({
     where: { isActive: true },
     orderBy: [{ createdAt: "asc" }, { slug: "asc" }],
@@ -37,6 +35,14 @@ export default async function ProductsPage({
       imageUrl: true,
     },
   });
+
+  // 产区选项跟随当前上架商品动态派生，后台新增产区后无需改动代码。
+  const originOptions = collectOriginOptions(activeProducts);
+  const filters = parseProductFilters(
+    await searchParams,
+    originOptions,
+  );
+  const isFiltered = hasActiveFilters(filters);
 
   // 商品量很小（MVP 12 款）；在纯函数中过滤便于覆盖风味标签的大小写不敏感匹配与组合逻辑。
   const products = filterProducts(activeProducts, filters);
@@ -58,7 +64,11 @@ export default async function ProductsPage({
         </p>
       </header>
 
-      <ProductFiltersForm key={filtersKey} filters={filters} />
+      <ProductFiltersForm
+        key={filtersKey}
+        filters={filters}
+        originOptions={originOptions}
+      />
 
       {products.length > 0 ? (
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

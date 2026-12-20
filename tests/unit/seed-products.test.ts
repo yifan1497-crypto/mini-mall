@@ -1,11 +1,14 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { SEED_PRODUCTS } from "@/lib/seed-products";
+import {
+  buildSeedProductUpsert,
+  SEED_PRODUCTS,
+} from "@/lib/seed-products";
 
 const PRICE_BUCKETS = {
-  low: (cents: number) => cents <= 5900,
-  mid: (cents: number) => cents >= 6000 && cents <= 9900,
+  low: (cents: number) => cents < 6000,
+  mid: (cents: number) => cents >= 6000 && cents < 10000,
   high: (cents: number) => cents >= 10000,
 } as const;
 
@@ -77,6 +80,30 @@ describe("演示商品种子数据（M1-01）", () => {
     const featured = SEED_PRODUCTS.filter((product) => product.isFeatured);
     expect(featured.length).toBeGreaterThanOrEqual(3);
     expect(featured.length).toBeLessThanOrEqual(4);
+  });
+
+  it("种子 upsert 只创建缺失商品，不覆盖已有商品字段", () => {
+    for (const product of SEED_PRODUCTS) {
+      const upsert = buildSeedProductUpsert(product);
+      expect(upsert.where).toEqual({ slug: product.slug });
+      expect(upsert.create).toBe(product);
+      expect(upsert.update).toEqual({});
+      for (const mutableField of [
+        "stock",
+        "priceCents",
+        "description",
+        "isActive",
+        "isFeatured",
+      ]) {
+        expect(upsert.update).not.toHaveProperty(mutableField);
+      }
+    }
+  });
+
+  it("商品描述无“带到一点”错字", () => {
+    expect(
+      SEED_PRODUCTS.some((product) => product.description.includes("带到一点")),
+    ).toBe(false);
   });
 
   it("每款商品图片文件存在", () => {

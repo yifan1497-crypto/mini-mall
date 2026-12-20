@@ -517,6 +517,64 @@ describe("订单创建事务（M3-03）", () => {
     ).toBe(0);
   });
 
+  it("并发改价时订单快照使用库存扣减时的最新价格", async () => {
+    const user = await createUser("price-race");
+    const product = await createProduct({
+      slug: "price-race",
+      stock: 5,
+      priceCents: 5000,
+    });
+    await addCart(user.id, product.id, 2);
+
+    let signalLocked!: () => void;
+    let releaseLock!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      signalLocked = resolve;
+    });
+    const release = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    // 独立事务先锁住商品行并改价，但暂不提交。
+    const priceTransaction = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM "Product" WHERE id = ${product.id} FOR UPDATE
+      `;
+      await tx.product.update({
+        where: { id: product.id },
+        data: { priceCents: 7500 },
+      });
+      signalLocked();
+      await release;
+    });
+
+    await locked;
+    // 下单事务读取购物车后会阻塞在商品行更新上，直到上面的事务提交。
+    const orderPromise = createOrderFromCart(orderInput(user.id, newKey()));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    releaseLock();
+    const [orderResult] = await Promise.all([orderPromise, priceTransaction]);
+
+    expect(orderResult.ok).toBe(true);
+    if (!orderResult.ok) return;
+
+    const saved = await prisma.order.findUniqueOrThrow({
+      where: { id: orderResult.order.id },
+      include: { items: true },
+    });
+    expect(saved.items).toHaveLength(1);
+    expect(saved.items[0]).toMatchObject({
+      unitPriceCents: 7500,
+      quantity: 2,
+      lineTotalCents: 15000,
+    });
+    expect(saved.totalCents).toBe(15000);
+    expect(
+      (await prisma.product.findUniqueOrThrow({ where: { id: product.id } }))
+        .stock,
+    ).toBe(3);
+  });
+
   it("订单计数器缺失或被重置时从已有订单最大序号顺延，不重号", async () => {
     const user = await createUser("counter-heal");
     const product = await createProduct({ slug: "counter-heal", stock: 5 });

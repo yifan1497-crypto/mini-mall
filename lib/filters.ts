@@ -1,8 +1,4 @@
-import {
-  ORIGINS,
-  ROAST_LEVELS,
-  type RoastLevel,
-} from "@/lib/constants";
+import { ROAST_LEVELS, type RoastLevel } from "@/lib/constants";
 
 export const KEYWORD_MAX_LENGTH = 50;
 
@@ -10,7 +6,7 @@ export const PRICE_RANGES = ["LOW", "MID", "HIGH"] as const;
 export type PriceRange = (typeof PRICE_RANGES)[number];
 
 export const PRICE_RANGE_LABELS: Record<PriceRange, string> = {
-  LOW: "≤59 元",
+  LOW: "60 元以下",
   MID: "60~99 元",
   HIGH: "≥100 元",
 };
@@ -50,24 +46,41 @@ function listValues(value: string | string[] | undefined): string[] {
   return values.map((item) => item.trim());
 }
 
+/** 从当前上架商品派生去重、按中文排序的产区选项。 */
+export function collectOriginOptions(
+  products: ReadonlyArray<{ origin: string }>,
+): string[] {
+  const origins = new Set<string>();
+  for (const product of products) {
+    const origin = product.origin.trim();
+    if (origin.length > 0) {
+      origins.add(origin);
+    }
+  }
+  return Array.from(origins).sort((a, b) => a.localeCompare(b, "zh-CN"));
+}
+
 /**
  * 解析并归一化 URL 查询参数：
- * - 关键词去首尾空格，最长 50 字符；
+ * - 关键词去首尾空格，按 Unicode 码点截断到 50 字符，去掉截断后的尾部空格；
  * - 烘焙度 / 产区多选，忽略未知值并去重；
+ * - 产区选项由调用方从当前上架商品派生；
  * - 价格单选，非法值视为未选择。
  */
 export function parseProductFilters(
   searchParams: ProductSearchParams,
+  originOptions: readonly string[],
 ): ProductFilters {
-  const q = firstValue(searchParams.q)
-    .trim()
-    .slice(0, KEYWORD_MAX_LENGTH);
+  const q = Array.from(firstValue(searchParams.q).trim())
+    .slice(0, KEYWORD_MAX_LENGTH)
+    .join("")
+    .trimEnd();
 
   const rawRoasts = listValues(searchParams.roast);
   const roasts = ROAST_LEVELS.filter((level) => rawRoasts.includes(level));
 
   const rawOrigins = listValues(searchParams.origin);
-  const origins = ORIGINS.filter((origin) => rawOrigins.includes(origin));
+  const origins = originOptions.filter((origin) => rawOrigins.includes(origin));
 
   const rawPrice = firstValue(searchParams.price).trim();
   const price = PRICE_RANGES.includes(rawPrice as PriceRange)
@@ -91,10 +104,10 @@ export function matchesPriceRange(
   range: PriceRange,
 ): boolean {
   if (range === "LOW") {
-    return priceCents <= 5900;
+    return priceCents < 6000;
   }
   if (range === "MID") {
-    return priceCents >= 6000 && priceCents <= 9900;
+    return priceCents >= 6000 && priceCents < 10000;
   }
   return priceCents >= 10000;
 }

@@ -206,7 +206,7 @@ test.describe("后台商品新增与编辑（M5-03 / AAC-02）", () => {
       await fillProductFields(page, {
         name: productName,
         slug,
-        origin: "云南",
+        origin: "巴拿马",
         process: "NATURAL",
         roast: "MEDIUM",
         flavorTags: "坚果，焦糖, 测试风味",
@@ -235,7 +235,7 @@ test.describe("后台商品新增与编辑（M5-03 / AAC-02）", () => {
       expect(created[0]).toMatchObject({
         name: productName,
         slug,
-        origin: "云南",
+        origin: "巴拿马",
         process: "NATURAL",
         roast: "MEDIUM",
         flavorTags: ["坚果", "焦糖", "测试风味"],
@@ -262,6 +262,23 @@ test.describe("后台商品新增与编辑（M5-03 / AAC-02）", () => {
       await expect(page.locator("dd", { hasText: "250g" })).toBeVisible();
       await expect(page.locator("dd", { hasText: "日晒" })).toBeVisible();
       await expect(page.locator("dd", { hasText: "中烘" })).toBeVisible();
+
+      // 后台新增的产区动态出现在筛选表单，且能按该产区筛出商品。
+      await page.goto("/products");
+      await expect(
+        page.getByRole("checkbox", { name: "巴拿马" }),
+      ).toBeVisible();
+      await page.goto(
+        `/products?origin=${encodeURIComponent("巴拿马")}&q=${encodeURIComponent(stamp)}`,
+      );
+      await expect(
+        page.getByRole("article", { name: productName }),
+      ).toBeVisible();
+
+      // 新设为精选且最近更新的商品出现在首页精选区（不会被更早的精选商品挤出）。
+      await page.goto("/");
+      const featuredRegion = page.getByRole("region", { name: "精选咖啡豆" });
+      await expect(featuredRegion.getByText(productName)).toBeVisible();
 
       // 4. 编辑：表单回填 → 修改名称/价格/库存/风味 → 保存成功后顾客端同步。
       await page.goto(`/admin/products/${productId!}/edit`);

@@ -35,7 +35,9 @@ const highlights = [
 export default async function HomePage() {
   const featuredProducts = await prisma.product.findMany({
     where: { isActive: true, isFeatured: true },
-    orderBy: [{ createdAt: "asc" }, { slug: "asc" }],
+    // 按最近更新时间倒序，确保后台新设为精选（或最近编辑）的商品优先展示。
+    // 说明：库存变动也会刷新 updatedAt；如后续需要独立置顶顺序，再评估新增字段。
+    orderBy: [{ updatedAt: "desc" }, { slug: "asc" }],
     take: 4,
     select: {
       slug: true,

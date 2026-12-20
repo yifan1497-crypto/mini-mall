@@ -120,6 +120,34 @@ test.describe("安全加固（M4-04）", () => {
     }
   });
 
+  test("已登录用户调用 MVP 之外的账号端点仍被服务端拒绝", async ({
+    page,
+  }) => {
+    const email = uniqueEmail("update-user");
+    const originalName = "账号端点测试员";
+    await registerViaUi(page, { nickname: originalName, email });
+
+    const sql = getSql();
+    const userId = await getUserIdByEmail(sql, email);
+
+    try {
+      const response = await page.request.post("/api/auth/update-user", {
+        headers: { Origin: BASE_URL },
+        data: { name: "被篡改昵称" },
+      });
+      expect(response.status()).toBe(403);
+
+      const rows = (await sql`
+        SELECT name, email FROM "User" WHERE id = ${userId}
+      `) as Array<{ name: string; email: string }>;
+      expect(rows[0]).toEqual({ name: originalName, email });
+    } finally {
+      await sql`DELETE FROM "Session" WHERE "userId" = ${userId}`;
+      await sql`DELETE FROM "Account" WHERE "userId" = ${userId}`;
+      await sql`DELETE FROM "User" WHERE id = ${userId}`;
+    }
+  });
+
   test("昵称与收货地址中的脚本载荷按纯文本显示且不执行", async ({ page }) => {
     const dialogs: string[] = [];
     page.on("dialog", async (dialog) => {
